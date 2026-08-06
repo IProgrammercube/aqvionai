@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import 'DashboardScreen.dart';
+import 'Dashboard/dashboard_screen.dart';
 
 class ServerLoginScreen extends StatefulWidget {
   const ServerLoginScreen({super.key});
