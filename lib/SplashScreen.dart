@@ -2,6 +2,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'ServerLoginScreen.dart';
+
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
@@ -52,16 +54,17 @@ class _SplashScreenState extends State<SplashScreen>
     controller.forward();
 
     // Navigate after 3 seconds
-    /*
+
     Timer(const Duration(seconds: 3), () {
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
-          builder: (_) => const ServerListScreen(),
+          //builder: (_) => const ServerListScreen(),
+          builder: (_) => const ServerLoginScreen(),
         ),
       );
     });
-    */
+
   }
 
   @override
