@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:dartssh2/dartssh2.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
 
 class TerminalScreen extends StatefulWidget {
   const TerminalScreen({super.key});
@@ -14,12 +15,15 @@ class TerminalScreen extends StatefulWidget {
 }
 
 class _TerminalScreenState extends State<TerminalScreen> {
+  String currentDir = "~"; // ✅ start in home directory
+
   final TextEditingController commandController = TextEditingController();
   final TextEditingController hostController =
   TextEditingController(text: "50.19.14.196");
   final TextEditingController userController =
   TextEditingController(text: "ec2-user");
-
+  List<String> commandHistory = [];
+  int historyIndex = 0;
   String? pemPath; // store selected PEM file path
 
   final List<String> terminalOutput = [
@@ -84,6 +88,8 @@ class _TerminalScreenState extends State<TerminalScreen> {
   }
 
   /// Run command and stream output
+  // Add this at the top of your _TerminalScreenState class
+
   Future<void> executeCommand() async {
     final command = commandController.text.trim();
     if (command.isEmpty || client == null) return;
@@ -95,18 +101,37 @@ class _TerminalScreenState extends State<TerminalScreen> {
     try {
       final cmd = command.trim();
 
+      // ✅ Handle clear locally
       if (cmd == "clear") {
         setState(() {
           terminalOutput.clear();
-          // ✅ Show prompt again after clear
-          terminalOutput.add("[ec2-user@ip-10-0-1-211 ~]");
+          terminalOutput.add("[ec2-user@ip-10-0-1-211 $currentDir]");
         });
         return;
       }
 
-      final session = await client!.execute(cmd);
+      // ✅ Handle cd manually
+      if (cmd.startsWith("cd")) {
+        final parts = cmd.split(" ");
+        if (parts.length > 1) {
+          final target = parts[1];
+          // Build full path relative to currentDir
+          final session = await client!.execute("cd $currentDir && cd $target && pwd");
+          final newDir = await utf8.decodeStream(session.stdout);
+          if (newDir.isNotEmpty) {
+            currentDir = newDir.trim();
+          }
+        }
+        setState(() {
+          terminalOutput.add("[ec2-user@ip-10-0-1-211 $currentDir]");
+        });
+        return;
+      }
 
-      // ✅ Normal stdout handling
+      // ✅ For all other commands, run inside currentDir
+      final session = await client!.execute("cd $currentDir && $cmd");
+
+      // Normal stdout
       session.stdout
           .map((bytes) => utf8.decode(bytes))
           .expand((chunk) => const LineSplitter().convert(chunk))
@@ -116,7 +141,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
         });
       });
 
-      // ✅ Error output handling
+      // Error output
       session.stderr
           .map((bytes) => utf8.decode(bytes))
           .expand((chunk) => const LineSplitter().convert(chunk))
@@ -126,28 +151,20 @@ class _TerminalScreenState extends State<TerminalScreen> {
         });
       }, onDone: () {
         session.close();
-        // ✅ After command finishes, show prompt again
         setState(() {
-          terminalOutput.add("[ec2-user@ip-10-0-1-211 ~]");
+          terminalOutput.add("[ec2-user@ip-10-0-1-211 $currentDir]");
         });
       });
     } catch (e) {
       setState(() {
         terminalOutput.add("❌ Command failed: $e");
-        terminalOutput.add("[ec2-user@ip-10-0-1-211 ~] ");
-      });
-    }
-
-
-
-    catch (e) {
-      setState(() {
-        terminalOutput.add("❌ Command failed: $e");
+        terminalOutput.add("[ec2-user@ip-10-0-1-211 $currentDir]");
       });
     }
 
     commandController.clear();
   }
+
 
   @override
   void dispose() {
@@ -223,17 +240,52 @@ class _TerminalScreenState extends State<TerminalScreen> {
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: TextField(
-                    controller: commandController,
-                    style: const TextStyle(color: Colors.white),
-                    decoration: const InputDecoration(
-                      hintText: "Enter command",
-                      hintStyle: TextStyle(color: Colors.grey),
-                      border: InputBorder.none,
+                  child: RawKeyboardListener(
+                    focusNode: FocusNode(),
+                    onKey: (event) {
+                      if (event is RawKeyDownEvent) {
+                        if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
+                          if (historyIndex > 0) {
+                            historyIndex--;
+                            commandController.text = commandHistory[historyIndex];
+                            commandController.selection = TextSelection.fromPosition(
+                              TextPosition(offset: commandController.text.length),
+                            );
+                          }
+                        } else if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
+                          if (historyIndex < commandHistory.length - 1) {
+                            historyIndex++;
+                            commandController.text = commandHistory[historyIndex];
+                            commandController.selection = TextSelection.fromPosition(
+                              TextPosition(offset: commandController.text.length),
+                            );
+                          } else {
+                            historyIndex = commandHistory.length;
+                            commandController.clear();
+                          }
+                        }
+                      }
+                    },
+                    child: TextField(
+                      controller: commandController,
+                      style: const TextStyle(color: Colors.white),
+                      decoration: const InputDecoration(
+                        hintText: "Enter command",
+                        hintStyle: TextStyle(color: Colors.grey),
+                        border: InputBorder.none,
+                      ),
+                      enableInteractiveSelection: true, // ✅ allows copy/paste
+                      onSubmitted: (cmd) {
+                        if (cmd.trim().isNotEmpty) {
+                          commandHistory.add(cmd.trim());
+                          historyIndex = commandHistory.length;
+                          executeCommand();
+                        }
+                      },
                     ),
-                    onSubmitted: (_) => executeCommand(),
                   ),
                 ),
+
               ],
             ),
           ),
