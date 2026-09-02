@@ -25,7 +25,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
   List<String> commandHistory = [];
   int historyIndex = 0;
   String? pemPath; // store selected PEM file path
-
+  bool multiLineMode = true; // switch this with a button
   final List<String> terminalOutput = [
     "Aqvion AI Terminal",
     "Upload PEM file and connect..."
@@ -219,7 +219,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
               padding: const EdgeInsets.all(16),
               itemCount: terminalOutput.length,
               itemBuilder: (context, index) {
-                return Text(
+                return SelectableText(
                   terminalOutput[index],
                   style: const TextStyle(
                     color: Colors.greenAccent,
