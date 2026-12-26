@@ -6,134 +6,201 @@ import 'package:aqvionai/features/servers/view/add_server_screen.dart';
 import 'package:aqvionai/features/servers/view/server_list_screen.dart';
 import 'package:aqvionai/features/terminal/view/terminal_screen.dart';
 
-class DashboardSidebar extends ConsumerWidget {
+const _primary = Color(0xFF4F46E5);
+const _titleColor = Color(0xFF4338CA);
+const _darkText = Color(0xFF111827);
+const _bodyText = Color(0xFF4B5563);
+const _line = Color(0xFFE5E7EB);
+
+/// Menu on the left of the wide dashboard.
+class DashboardSidebar extends StatelessWidget {
   const DashboardSidebar({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     return Container(
-      width: 260,
-      color: const Color(0xFF1F2937),
+      width: 290,
+      decoration: const BoxDecoration(
+        border: Border(right: BorderSide(color: _line)),
+      ),
+      child: const DashboardMenu(),
+    );
+  }
+}
+
+/// The app's main menu, used by the sidebar and by the mobile drawer.
+class DashboardMenu extends ConsumerStatefulWidget {
+  const DashboardMenu({super.key, this.inDrawer = false});
+
+  /// Closes the drawer before opening a screen.
+  final bool inDrawer;
+
+  @override
+  ConsumerState<DashboardMenu> createState() => _DashboardMenuState();
+}
+
+class _DashboardMenuState extends ConsumerState<DashboardMenu> {
+  bool _serversOpen = false;
+
+  void _open(Widget screen) {
+    final navigator = Navigator.of(context);
+    if (widget.inDrawer) navigator.pop();
+    navigator.push(MaterialPageRoute(builder: (_) => screen));
+  }
+
+  void _comingSoon(String feature) {
+    final messenger = ScaffoldMessenger.of(context);
+    if (widget.inDrawer) Navigator.pop(context);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text("$feature is not available yet")));
+  }
+
+  Widget _soonItem(
+          IconData icon, Color color, String title, String description) =>
+      _MenuItem(
+        icon: icon,
+        color: color,
+        title: title,
+        description: description,
+        soon: true,
+        onTap: () => _comingSoon(title),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white,
       child: SafeArea(
         child: Column(
           children: [
-            const SizedBox(height: 30),
-
-            // Logo + Brand Name
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Image.asset("assets/Cube.png", height: 42, width: 42),
-                const SizedBox(width: 10),
-                const Text(
-                  "Aqvion AI",
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 30),
-
+            const _Header(),
+            const Divider(height: 1, color: _line),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
                 children: [
-
-                  MenuItem(
-                    icon: Icons.dashboard,
+                  _MenuItem(
+                    icon: Icons.dashboard_rounded,
+                    color: _primary,
                     title: "Dashboard",
+                    description: "Overview of your platform.",
                     selected: true,
-                    onTap: () {},
+                    onTap: widget.inDrawer ? () => Navigator.pop(context) : null,
                   ),
-
-                  // 🔽 Styled Servers Dropdown
-                  Container(
-                    margin: const EdgeInsets.symmetric(vertical: 4),
-                    decoration: BoxDecoration(
-                      color: Colors.transparent,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Theme(
-                      data: Theme.of(context).copyWith(
-                        dividerColor: Colors.transparent,
-                        iconTheme: const IconThemeData(color: Colors.white),
-                        unselectedWidgetColor: Colors.white,
+                  const _SectionTitle(),
+                  _MenuItem(
+                    icon: Icons.dns_rounded,
+                    color: const Color(0xFF2563EB),
+                    title: "Server Management",
+                    description: "Add, view and remove your servers.",
+                    expanded: _serversOpen,
+                    onTap: () => setState(() => _serversOpen = !_serversOpen),
+                  ),
+                  if (_serversOpen)
+                    Container(
+                      margin: const EdgeInsets.only(left: 28, bottom: 6),
+                      padding: const EdgeInsets.only(left: 12),
+                      decoration: const BoxDecoration(
+                        border: Border(
+                            left: BorderSide(color: _line, width: 2)),
                       ),
-                      child: ExpansionTile(
-                        leading: const Icon(Icons.dns, color: Colors.white),
-                        title: const Text(
-                          "Servers",
-                          style: TextStyle(color: Colors.white, fontSize: 18),
-                        ),
-                        childrenPadding: const EdgeInsets.only(left: 20),
-                        collapsedIconColor: Colors.white,
-                        iconColor: Colors.white,
+                      child: Column(
                         children: [
-                          _serverSubItem(
-                            icon: Icons.add_box,
+                          _SubItem(
+                            icon: Icons.add_circle_outline,
                             title: "Add Server",
-                            onTap: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(builder: (_) => const AddServerScreen()),
-                              );
-                            },
+                            onTap: () => _open(const AddServerScreen()),
                           ),
-                          _serverSubItem(
-                            icon: Icons.cloud,
+                          _SubItem(
+                            icon: Icons.format_list_bulleted,
                             title: "Server List",
-                            onTap: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(builder: (_) => const ServerListScreen()),
-                              );
-                            },
+                            onTap: () => _open(const ServerListScreen()),
                           ),
-                          _serverSubItem(
-                            icon: Icons.cloud,
+                          _SubItem(
+                            icon: Icons.language,
                             title: "Web Server",
-                            onTap: () {},
+                            soon: true,
+                            onTap: () => _comingSoon("Web Server"),
                           ),
                         ],
                       ),
                     ),
+                  _MenuItem(
+                    icon: Icons.terminal_rounded,
+                    color: const Color(0xFF334155),
+                    title: "SSH Terminal",
+                    description: "Run commands over SSH, with history.",
+                    onTap: () => _open(const TerminalScreen()),
                   ),
-
-                  MenuItem(
-                    icon: Icons.terminal,
-                    title: "Terminal",
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (context) => const TerminalScreen()),
-                      );
-                    },
-                  ),
-
-                  MenuItem(icon: Icons.dock, title: "Docker", onTap: () {}),
-                  MenuItem(icon: Icons.cloud, title: "Kubernetes", onTap: () {}),
-                  MenuItem(icon: Icons.monitor_heart, title: "Monitoring", onTap: () {}),
-                  MenuItem(icon: Icons.folder, title: "File Manager", onTap: () {}),
-                  MenuItem(icon: Icons.article, title: "Logs", onTap: () {}),
-                  MenuItem(icon: Icons.settings, title: "Services", onTap: () {}),
-                  MenuItem(icon: Icons.rocket_launch, title: "Deployments", onTap: () {}),
-                  MenuItem(icon: Icons.people, title: "Users & Roles", onTap: () {}),
-                  MenuItem(icon: Icons.key, title: "SSH Keys", onTap: () {}),
-
-                  const Divider(color: Colors.white24),
-
-                  MenuItem(icon: Icons.settings, title: "Settings", onTap: () {}),
-                  MenuItem(
-                    icon: Icons.logout,
-                    title: "Log out",
-                    onTap: () => ref.read(sessionProvider.notifier).logout(),
-                  ),
-                  const SizedBox(height: 20),
+                  _soonItem(
+                      Icons.directions_boat_filled,
+                      const Color(0xFF0284C7),
+                      "Docker Management",
+                      "Containers, images, volumes, networks, logs & docker compose."),
+                  _soonItem(
+                      Icons.hub_rounded,
+                      const Color(0xFF4F46E5),
+                      "Kubernetes",
+                      "Manage pods, deployments, services, namespaces and logs."),
+                  _soonItem(
+                      Icons.bar_chart_rounded,
+                      const Color(0xFF16A34A),
+                      "Monitoring",
+                      "Real-time CPU, memory, disk, network usage & processes."),
+                  _soonItem(
+                      Icons.folder_rounded,
+                      const Color(0xFFD97706),
+                      "File Manager",
+                      "Upload, download, delete, edit files, permissions, search."),
+                  _soonItem(
+                      Icons.article_rounded,
+                      const Color(0xFFDC2626),
+                      "Logs",
+                      "System logs, docker logs, journalctl & download."),
+                  _soonItem(
+                      Icons.miscellaneous_services_rounded,
+                      const Color(0xFF475569),
+                      "Services",
+                      "Manage system services like nginx, apache, mysql, redis."),
+                  _soonItem(
+                      Icons.rocket_launch_rounded,
+                      const Color(0xFFDB2777),
+                      "Deployments",
+                      "Git pull, build, deploy, restart, rollback & history."),
+                  _soonItem(
+                      Icons.group_rounded,
+                      const Color(0xFF0891B2),
+                      "Users & Roles",
+                      "User management, roles, permissions & security."),
+                  _soonItem(
+                      Icons.key_rounded,
+                      const Color(0xFFCA8A04),
+                      "SSH Keys",
+                      "Add & manage SSH keys for passwordless authentication."),
+                  _soonItem(
+                      Icons.settings_rounded,
+                      const Color(0xFF64748B),
+                      "Settings",
+                      "App settings, theme, notifications, backup & more."),
                 ],
+              ),
+            ),
+            const Divider(height: 1, color: _line),
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: FilledButton.icon(
+                onPressed: () => ref.read(sessionProvider.notifier).logout(),
+                icon: const Icon(Icons.logout_rounded, size: 18),
+                label: const Text("Log out"),
+                style: FilledButton.styleFrom(
+                  backgroundColor: _primary,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size.fromHeight(44),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
               ),
             ),
           ],
@@ -141,50 +208,236 @@ class DashboardSidebar extends ConsumerWidget {
       ),
     );
   }
+}
 
-  // Helper for dropdown items
-  Widget _serverSubItem({required IconData icon, required String title, VoidCallback? onTap}) {
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 4),
-      decoration: BoxDecoration(
-        color: const Color(0xFF2D3748), // darker background for sub-items
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: ListTile(
-        leading: Icon(icon, color: Colors.white, size: 20),
-        title: Text(title, style: const TextStyle(color: Colors.white, fontSize: 16)),
-        onTap: onTap,
+class _Header extends StatelessWidget {
+  const _Header();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 20, 16, 16),
+      child: Row(
+        children: [
+          Image.asset("assets/Cube.png", height: 44, width: 44),
+          const SizedBox(width: 12),
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  "Aqvion AI",
+                  style: TextStyle(
+                    color: _darkText,
+                    fontSize: 21,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                SizedBox(height: 2),
+                Text(
+                  "All-in-One DevOps & Server Management Platform",
+                  style:
+                      TextStyle(color: _bodyText, fontSize: 12, height: 1.35),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
-class MenuItem extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final bool selected;
-  final VoidCallback? onTap;
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle();
 
-  const MenuItem({
-    super.key,
+  @override
+  Widget build(BuildContext context) {
+    return const Padding(
+      padding: EdgeInsets.fromLTRB(10, 16, 10, 8),
+      child: Row(
+        children: [
+          Icon(Icons.local_fire_department_rounded,
+              size: 18, color: Color(0xFFF97316)),
+          SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              "KEY FEATURES",
+              style: TextStyle(
+                color: _darkText,
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 0.3,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MenuItem extends StatelessWidget {
+  const _MenuItem({
     required this.icon,
+    required this.color,
     required this.title,
+    required this.description,
     this.selected = false,
+    this.soon = false,
+    this.expanded,
     this.onTap,
   });
+
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String description;
+  final bool selected;
+  final bool soon;
+
+  /// Set for an item with sub-items: whether they are shown.
+  final bool? expanded;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      selected: selected,
+      expanded: expanded,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Material(
+          color: selected ? const Color(0xFFEEF2FF) : Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            hoverColor: const Color(0xFFF3F4F6),
+            child: Padding(
+              padding: const EdgeInsets.all(10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(icon, size: 21, color: color),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                title,
+                                style: const TextStyle(
+                                  color: _titleColor,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            if (soon) const _SoonTag(),
+                            if (expanded != null)
+                              Icon(
+                                expanded!
+                                    ? Icons.expand_less
+                                    : Icons.expand_more,
+                                size: 20,
+                                color: _bodyText,
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          description,
+                          style: const TextStyle(
+                              color: _bodyText, fontSize: 12, height: 1.4),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SubItem extends StatelessWidget {
+  const _SubItem({
+    required this.icon,
+    required this.title,
+    required this.onTap,
+    this.soon = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final VoidCallback onTap;
+  final bool soon;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      hoverColor: const Color(0xFFF3F4F6),
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
+        child: Row(
+          children: [
+            Icon(icon, size: 18, color: _primary),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                title,
+                style: const TextStyle(
+                  color: _darkText,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+            if (soon) const _SoonTag(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Marks a feature that is not built yet.
+class _SoonTag extends StatelessWidget {
+  const _SoonTag();
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      margin: const EdgeInsets.only(left: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
       decoration: BoxDecoration(
-        color: selected ? const Color(0xFF4F46E5) : Colors.transparent,
-        borderRadius: BorderRadius.circular(12),
+        color: const Color(0xFFF3F4F6),
+        borderRadius: BorderRadius.circular(20),
       ),
-      child: ListTile(
-        leading: Icon(icon, color: Colors.white),
-        title: Text(title, style: const TextStyle(color: Colors.white, fontSize: 18)),
-        onTap: onTap,
+      child: const Text(
+        "Soon",
+        style: TextStyle(
+          color: _bodyText,
+          fontSize: 10.5,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     );
   }

@@ -1,23 +1,22 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:aqvionai/features/auth/view_model/session_view_model.dart';
+import 'package:aqvionai/features/dashboard/view/dashboard_sidebar.dart';
 import 'package:aqvionai/features/servers/view/server_list_screen.dart';
 import 'package:aqvionai/features/terminal/view/terminal_screen.dart';
 
-class DashboardMobile extends ConsumerStatefulWidget {
+class DashboardMobile extends StatefulWidget {
 
   const DashboardMobile({super.key});
 
 
   @override
-  ConsumerState<DashboardMobile> createState() =>
+  State<DashboardMobile> createState() =>
       _DashboardMobileState();
 
 }
 
 
-class _DashboardMobileState extends ConsumerState<DashboardMobile> {
+class _DashboardMobileState extends State<DashboardMobile> {
 
 
   int currentIndex = 0;
@@ -76,140 +75,9 @@ class _DashboardMobileState extends ConsumerState<DashboardMobile> {
 
 
 
-      drawer: Drawer(
-
-        child: ListView(
-
-          padding: EdgeInsets.zero,
-
-          children: [
-
-            const DrawerHeader(
-
-              decoration: BoxDecoration(
-                color: Color(0xff4F46E5),
-              ),
-
-              child: Align(
-
-                alignment: Alignment.bottomLeft,
-
-                child: Text(
-
-                  "Aqvion AI",
-
-                  style: TextStyle(
-
-                    color: Colors.white,
-
-                    fontSize: 28,
-
-                    fontWeight: FontWeight.bold,
-
-                  ),
-
-                ),
-
-              ),
-
-            ),
-
-
-            const ListTile(
-              leading: Icon(Icons.dashboard),
-              title: Text("Dashboard"),
-            ),
-
-
-            ListTile(
-              leading: const Icon(Icons.dns),
-              title: const Text("Servers"),
-              onTap: () {
-                Navigator.pop(context);
-                openServers();
-              },
-            ),
-
-
-            const ListTile(
-              leading: Icon(Icons.terminal),
-              title: Text("Terminal"),
-            ),
-
-
-            const ListTile(
-              leading: Icon(Icons.dock),
-              title: Text("Docker"),
-            ),
-
-
-            const ListTile(
-              leading: Icon(Icons.cloud),
-              title: Text("Kubernetes"),
-            ),
-
-
-            const ListTile(
-              leading: Icon(Icons.monitor_heart),
-              title: Text("Monitoring"),
-            ),
-
-
-            const ListTile(
-              leading: Icon(Icons.folder),
-              title: Text("File Manager"),
-            ),
-
-
-            const ListTile(
-              leading: Icon(Icons.article),
-              title: Text("Logs"),
-            ),
-
-
-            const ListTile(
-              leading: Icon(Icons.settings),
-              title: Text("Services"),
-            ),
-
-
-            const ListTile(
-              leading: Icon(Icons.rocket_launch),
-              title: Text("Deployments"),
-            ),
-
-
-            const ListTile(
-              leading: Icon(Icons.people),
-              title: Text("Users & Roles"),
-            ),
-
-
-            const ListTile(
-              leading: Icon(Icons.key),
-              title: Text("SSH Keys"),
-            ),
-
-
-            const Divider(),
-
-
-            const ListTile(
-              leading: Icon(Icons.settings_applications),
-              title: Text("Settings"),
-            ),
-
-
-            ListTile(
-              leading: const Icon(Icons.logout),
-              title: const Text("Log out"),
-              onTap: () => ref.read(sessionProvider.notifier).logout(),
-            ),
-
-          ],
-
-        ),
-
+      drawer: const Drawer(
+        backgroundColor: Colors.white,
+        child: DashboardMenu(inDrawer: true),
       ),
 
 

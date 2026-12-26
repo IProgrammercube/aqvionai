@@ -17,6 +17,10 @@ _SavedServer _$SavedServerFromJson(Map<String, dynamic> json) => _SavedServer(
   tags:
       (json['tags'] as List<dynamic>?)?.map((e) => e as String).toList() ??
       const <String>[],
+  cloudProvider: json['cloudProvider'] as String?,
+  cloudRegion: json['cloudRegion'] as String?,
+  cloudInstanceId: json['cloudInstanceId'] as String?,
+  sshKeyName: json['sshKeyName'] as String?,
 );
 
 Map<String, dynamic> _$SavedServerToJson(_SavedServer instance) =>
@@ -28,4 +32,7 @@ Map<String, dynamic> _$SavedServerToJson(_SavedServer instance) =>
       'group': instance.group,
       'description': instance.description,
       'tags': instance.tags,
+      'cloudProvider': instance.cloudProvider,
+      'cloudRegion': instance.cloudRegion,
+      'cloudInstanceId': instance.cloudInstanceId,
     };

@@ -14,6 +14,8 @@ import 'package:aqvionai/main.dart';
 
 /// In-memory stand-in for the backend, below Dio, so the real API code is tested.
 class FakeBackend implements HttpClientAdapter {
+  /// The key sent with the last created server.
+  Map<String, dynamic>? lastKey;
   final List<Map<String, dynamic>> servers = [];
   final List<String?> authorization = [];
   bool sessionExpired = false;
@@ -47,7 +49,15 @@ class FakeBackend implements HttpClientAdapter {
       if (fieldErrors != null) {
         return _json({'detail': 'Invalid', 'errors': fieldErrors}, 400);
       }
-      servers.add({...body as Map<String, dynamic>, 'id': servers.length + 1});
+      // Like the real backend, returns the key's name but never the key.
+      final server = {...body as Map<String, dynamic>};
+      final key = server.remove('sshKey') as Map<String, dynamic>?;
+      lastKey = key;
+      servers.add({
+        ...server,
+        'id': servers.length + 1,
+        'sshKeyName': key?['name'],
+      });
       return _json(servers.last, 201);
     }
     if (options.method == 'DELETE') {
@@ -69,10 +79,17 @@ class FakeBackend implements HttpClientAdapter {
 class FakeSsh implements SshService, SshConnection {
   final List<String> commands = [];
   bool rejectKey = false;
+  String? unreadableKey;
   bool closed = false;
 
   @override
   Future<String?> pickKeyFile() async => '/keys/test.pem';
+
+  @override
+  Future<SshKeyFile> readKeyFile(String path) async {
+    if (unreadableKey case final message?) throw FormatException(message);
+    return SshKeyFile(name: path.split('/').last, privateKey: 'test key');
+  }
 
   @override
   Future<SshConnection> connect(
@@ -147,10 +164,13 @@ Future<void> tapAndSettle(WidgetTester tester, Finder finder) async {
 }
 
 Future<void> login(WidgetTester tester, String password) async {
-  await tester.enterText(find.widgetWithText(TextField, 'Username'), 'admin');
   await tester.enterText(
-      find.widgetWithText(TextField, 'Password'), password);
-  await tapAndSettle(tester, find.text('LOGIN'));
+      find.widgetWithText(TextField, 'Enter username'), 'admin');
+  await tester.enterText(
+      find.widgetWithText(TextField, 'Enter password'), password);
+  final button = find.widgetWithText(TextButton, 'Login');
+  await tester.ensureVisible(button);
+  await tapAndSettle(tester, button);
 }
 
 Map<String, dynamic> savedServer() => {

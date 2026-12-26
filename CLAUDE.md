@@ -58,6 +58,7 @@ lib/
       data/                 Retrofit API and repository
       view_model/           Riverpod view models with Freezed state
       view/                 screens and widgets
+docs/                       project documentation PDF (a snapshot, not updated automatically)
 test/
   features/<feature>/       tests by feature
   support/test_app.dart     fake backend, storage and SSH
@@ -88,13 +89,13 @@ Flow: Splash -> Login -> Dashboard -> Terminal / Add Server.
 | Backend | See its own `CLAUDE.md` | Login and saved servers APIs |
 | SSH connection with PEM key | Partial | Key auth only; port fixed at 22 in the terminal |
 | Terminal | Partial | One `execute()` per command, no PTY: `vim`, `top` and interactive `sudo` will not work |
-| Add Server | Built, awaiting owner confirmation | Saves to the backend. The SSH key path is used only for the connection test and is not saved |
-| Server List | Built, awaiting owner confirmation | List, refresh, add, remove. No edit, and no connecting to a server from the list yet |
+| Add Server | Built, awaiting owner confirmation | Saves server and cloud details, plus an optional key file, to the backend, which encrypts the key |
+| Server List | Built, awaiting owner confirmation | List with cloud details and key status, refresh, add, remove. No edit, and no connecting to a server from the list yet |
 | File Manager, upload, download | Not started | Menu items only |
 | Monitoring / server activity | Not started | Menu items only |
 | Docker, Kubernetes, Logs, Services, Deployments, Users & Roles, SSH Keys, Settings | Not started | Menu items only |
 
-On mobile, the drawer's Servers and Log out items, the Servers card, and the Servers and Terminal items in the bottom navigation work. Other drawer items and cards have no tap handlers.
+The sidebar and the mobile drawer share one menu, `DashboardMenu`. Items marked "Soon" are not built and show a notice when tapped: when a feature is built, remove its tag and check its description. On mobile, the Servers card and the Servers and Terminal items in the bottom navigation also work; the other cards have no tap handlers.
 
 ## Roadmap
 
@@ -107,21 +108,33 @@ Requested by the user: file manager, full server activity view, SSH connectivity
 5. **Full terminal.** Interactive PTY shell using `client.shell()` and a terminal emulator widget; multiple sessions.
 6. **Later.** Docker, Kubernetes, deployments, users and roles.
 
+**Planned by the owner for later (2026-12-26), not started:** edit the Add Server form so that an admin can add a server's PEM key from the original cloud S3 bucket, with the change reflected in the app. Needs admin and user roles and server editing first. Suggested design: store only the bucket and file name, and let the backend read the key with read-only access when connecting, so a key replaced in S3 is used straight away.
+
+- Build first: server editing, admin and user roles, and sharing servers with chosen users (today each user sees only their own).
+- Admins add and edit servers, choose the PEM and decide who has access. Users connect without seeing the key.
+- The bucket must be private, and the backend may only read the key files.
+- Compare S3 with AWS Secrets Manager before building.
+- Keep the encrypted key upload for servers whose key is not in S3.
+
 ## Open decisions for the owner
 
+- For keys from S3: one company bucket, or each customer's own bucket and AWS account.
 - Whether SSH runs directly from the app or through the backend. Through the backend, web can work, but the backend then handles server credentials and becomes a high-value target.
 
 ## Known issues
 
 **Security**
 - `assets/aws-server.pem` is a private key committed to git (since `29023e9`), present on all remote branches, and bundled into every app build. Replace the key on the server first, then remove the file and purge it from git history. Never read out or copy its contents.
-- The app talks to the backend over plain HTTP by default. Use HTTPS outside this computer.
+- The app talks to the backend over plain HTTP by default, and Add Server sends private keys over it. Use HTTPS before saving keys from another device, such as a phone.
 - No `onVerifyHostKey` handler is passed, so `dartssh2` accepts any host key (man-in-the-middle risk).
 - `features/terminal/view/terminal_screen.dart` has a real server address as its default host.
 
 **Terminal limits**
 - Each command is a separate SSH call without a PTY, so interactive programs do not work.
 - A dropped connection is only noticed when the next command fails.
+
+**Dashboard**
+- Heading text on the dashboard is nearly invisible: the app theme is dark, so its default text is light, but the page and cards behind it are light.
 
 **Platform and tests**
 - Web: the SSH code uses `dart:io` files and raw TCP sockets, which browsers do not support. A web version needs a backend or WebSocket proxy.
@@ -154,13 +167,51 @@ Usual order: architect -> backend -> frontend -> tester -> VAPT -> owner confirm
 - Follow the feature-wise MVVM structure above.
 - Check `mounted` after an `await` before using `setState` or `context`; close SSH clients and sessions when done.
 - Support both layouts (breakpoint 900 px).
-- Colours in use: primary `0xFF4F46E5`, sidebar `0xFF1F2937`, dark background `0xFF0B1120`, light background `0xFFF5F7FA`.
+- Colours in use: primary `0xFF4F46E5`, menu white with titles `0xFF4338CA`, dark background `0xFF0B1120`, light background `0xFFF5F7FA`.
 - Confirm in the UI before any destructive server action.
 - Commit or push only when the user asks. Main branch: `main`.
 
 ## Change log
 
 Newest first. App only; backend entries are in the backend's `CLAUDE.md`. Older entries name the file paths used at the time.
+
+### 2026-12-26 21:55 IST: Completed the S3 key plan note
+- **Done:** Added what to build first, who can do what, and safety points to the S3 plan in the Roadmap. No app code changed.
+- **Files created / deleted:** none
+- **Files changed:** `CLAUDE.md`
+
+### 2026-12-26 21:21 IST: Recorded the S3 key plan
+- **Done:** Added the owner's plan for admins to add PEM keys from S3 to the Roadmap, with one open decision. No app code changed.
+- **Files created / deleted:** none
+- **Files changed:** `CLAUDE.md`
+
+### 2026-12-26 20:40 IST: Cloud details and SSH key saved with each server
+- **Done:** Add Server now has Server, Cloud (provider, region, instance ID) and SSH key steps; the empty Advanced step is gone. The chosen key file is checked and sent to the backend, which stores it encrypted. Test connection is a button with a clear result. Server List shows cloud details and whether a key is stored. Both screens use a light design matching the menu.
+- **Files created:** `lib/features/servers/view/servers_theme.dart`, `test/core/ssh_key_file_test.dart`
+- **Files changed:** `lib/core/ssh/ssh_service.dart`; in `lib/features/servers/`: `data/server_repository.dart`, `data/servers_api.dart`, `model/saved_server.dart`, `view/add_server_screen.dart`, `view/server_list_screen.dart`, `view_model/add_server_view_model.dart` and their generated files; `test/features/servers/servers_test.dart`, `test/support/test_app.dart`, `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** `flutter analyze` has no issues; 20 of 20 tests pass; macOS builds; both screens viewed in a browser with sample data. **Not verified:** choosing and saving a key by hand in the running app, connecting to a real server, Android and iOS. A key can't be chosen in the web version.
+
+### 2026-12-26 20:21 IST: New side menu design
+- **Done:** Rebuilt the side menu from the owner's sample: light background, logo and tagline, coloured icon, title and description for each item, and Log out fixed at the bottom. The mobile drawer uses the same menu, so Add Server, Server List and Terminal now work from it. Unbuilt features have a "Soon" tag and show a notice when tapped.
+- **Files created:** `test/features/dashboard/dashboard_menu_test.dart`
+- **Files changed:** `lib/features/dashboard/view/dashboard_sidebar.dart`, `lib/features/dashboard/view/dashboard_mobile.dart`, `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** `flutter analyze` has no issues; 17 of 17 tests pass; macOS builds; wide sidebar and mobile drawer viewed in a browser. **Not verified:** running on Android or iOS; the macOS app was built but not opened. The dashboard picture in the documentation PDF shows the old menu.
+
+### 2026-12-26 20:11 IST: New login screen design
+- **Done:** Rebuilt the login screen from the owner's design: dark theme, brand panel with grid, glows and feature chips, card with a purple top edge, labelled fields and a gradient Login button. Mobile shows the logo and name above the card. Login logic unchanged. The design's Inter font is not bundled, so the platform's default font is used.
+- **Files created:** none
+- **Files changed:** `lib/features/auth/view/server_login_screen.dart`, `test/support/test_app.dart` (new field labels), `test/features/auth/auth_test.dart` (four screen sizes, show/hide password), `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** `flutter analyze` has no issues; 14 of 14 tests pass; web and macOS build; wide and mobile layouts viewed in a browser; against the real backend, a correct login opened the dashboard (temporary widget test) and a wrong one showed the error (browser). **Not verified:** running on Android or iOS; the macOS app was built but not opened. The login picture in the documentation PDF shows the old design.
+
+### 2026-12-26 18:58 IST: Project documentation PDF
+- **Done:** Wrote a 9-page PDF covering what is built, how it works, every API and which ones the app uses, SSH, structure, database, security, setup, testing and next steps. No app code changed.
+- **Files created:** `docs/Aqvion-AI-Documentation.pdf`
+- **Files changed:** `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** endpoints and package versions checked against the code; status, health, login, empty list and the 400, 401 and 404 responses checked on a temporary backend; every page viewed. **Not verified:** tests were not rerun. Screenshots are from the web build made earlier the same day.
 
 ### 2026-12-26 15:34 IST: Feature-wise MVVM folders
 - **Done:** Regrouped the app into `lib/core/` and `lib/features/` (auth, splash, dashboard, servers, terminal), each feature with its own MVVM layers. Split the shared backend API into one per feature, moved each provider next to its class, and split the tests by feature. Moved backend status and log entries to the backend's own `CLAUDE.md`. App behaviour unchanged.

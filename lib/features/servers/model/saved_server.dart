@@ -3,8 +3,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'saved_server.freezed.dart';
 part 'saved_server.g.dart';
 
-/// Connection details of a server saved in the backend.
-/// Never holds SSH passwords or private keys.
+/// A server saved in the backend. Never holds the private key, only its name.
 @freezed
 abstract class SavedServer with _$SavedServer {
   const factory SavedServer({
@@ -17,6 +16,12 @@ abstract class SavedServer with _$SavedServer {
     String? group,
     String? description,
     @Default(<String>[]) List<String> tags,
+    String? cloudProvider,
+    String? cloudRegion,
+    String? cloudInstanceId,
+
+    /// Name of the key stored in the backend. Null when there is none.
+    @JsonKey(includeToJson: false) String? sshKeyName,
   }) = _SavedServer;
 
   factory SavedServer.fromJson(Map<String, dynamic> json) =>

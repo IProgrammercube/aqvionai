@@ -82,4 +82,34 @@ void main() {
     expect(find.textContaining('session has expired'), findsOneWidget);
     expect(await storage.readAll(), isEmpty);
   });
+
+  for (final size in const [
+    Size(1248, 746),
+    Size(900, 420),
+    Size(400, 850),
+    Size(320, 480),
+  ]) {
+    testWidgets('login screen fits ${size.width} x ${size.height}',
+        (tester) async {
+      useScreenSize(tester, size);
+      await showSettled(tester, const ServerLoginScreen());
+      expect(find.text('Server Login'), findsOneWidget);
+      expect(find.text('Kubernetes'),
+          size.width >= 900 ? findsOneWidget : findsNothing);
+      await login(tester, 'wrong');
+      expect(find.text('Wrong username or password'), findsOneWidget);
+    });
+  }
+
+  testWidgets('the eye button shows and hides the password', (tester) async {
+    await showSettled(tester, const ServerLoginScreen());
+    bool hidden() => tester
+        .widget<TextField>(find.widgetWithText(TextField, 'Enter password'))
+        .obscureText;
+    expect(hidden(), isTrue);
+    await tapAndSettle(tester, find.byTooltip('Show password'));
+    expect(hidden(), isFalse);
+    await tapAndSettle(tester, find.byTooltip('Hide password'));
+    expect(hidden(), isTrue);
+  });
 }

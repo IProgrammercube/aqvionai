@@ -50,12 +50,12 @@ class _ServersApi implements ServersApi {
   }
 
   @override
-  Future<SavedServer> create(SavedServer server) async {
+  Future<SavedServer> create(Map<String, dynamic> server) async {
     final _extra = <String, dynamic>{};
     final queryParameters = <String, dynamic>{};
     final _headers = <String, dynamic>{};
     final _data = <String, dynamic>{};
-    _data.addAll(server.toJson());
+    _data.addAll(server);
     final _options = _setStreamType<SavedServer>(
       Options(method: 'POST', headers: _headers, extra: _extra)
           .compose(

@@ -8,21 +8,26 @@ import 'package:aqvionai/features/servers/model/saved_server.dart';
 
 part 'add_server_view_model.freezed.dart';
 
+typedef ConnectionTest = ({bool succeeded, String message});
+
 @freezed
 abstract class AddServerState with _$AddServerState {
   const factory AddServerState({
     @Default(0) int step,
     @Default(false) bool isSaving,
-    @Default(false) bool testConnection,
-    @Default('') String connectionStatus,
+    @Default(false) bool isTesting,
+
+    /// Result of the last connection test. Null before a test.
+    ConnectionTest? connectionTest,
     String? error,
   }) = _AddServerState;
 }
 
 class AddServerViewModel extends Notifier<AddServerState> {
   static const detailsStep = 0;
-  static const authenticationStep = 1;
-  static const lastStep = 2;
+  static const cloudStep = 1;
+  static const keyStep = 2;
+  static const lastStep = keyStep;
 
   @override
   AddServerState build() => const AddServerState();
@@ -31,19 +36,35 @@ class AddServerViewModel extends Notifier<AddServerState> {
 
   Future<String?> pickKeyFile() => ref.read(sshServiceProvider).pickKeyFile();
 
-  /// Saves the server in the backend. Returns whether it was saved.
-  Future<bool> save(SavedServer server) async {
+  /// Clears a test result that no longer matches the entered details.
+  void clearConnectionTest() => state = state.copyWith(connectionTest: null);
+
+  /// Saves the server, and its key if [keyPath] is given, in the backend.
+  /// Returns whether it was saved.
+  Future<bool> save(SavedServer server, {String? keyPath}) async {
     if (state.isSaving) return false;
     state = state.copyWith(isSaving: true, error: null);
     try {
-      await ref.read(serverRepositoryProvider).create(server);
+      final key = keyPath == null
+          ? null
+          : await ref.read(sshServiceProvider).readKeyFile(keyPath);
+      if (!ref.mounted) return false;
+      await ref.read(serverRepositoryProvider).create(server, key: key);
       return true;
+    } on FormatException catch (e) {
+      if (ref.mounted) {
+        state =
+            state.copyWith(isSaving: false, step: keyStep, error: e.message);
+      }
+      return false;
     } on ApiException catch (e) {
       if (!ref.mounted) return false;
       final fields = e.fieldErrors;
       state = state.copyWith(
         isSaving: false,
-        step: fields.isEmpty ? state.step : _stepFor(fields.keys),
+        step: fields.isEmpty
+            ? state.step
+            : fields.keys.map(_stepFor).reduce((a, b) => a < b ? a : b),
         error: fields.isEmpty
             ? e.message
             : fields.entries.map((f) => '${f.key}: ${f.value}').join('\n'),
@@ -52,43 +73,42 @@ class AddServerViewModel extends Notifier<AddServerState> {
     }
   }
 
-  static int _stepFor(Iterable<String> fields) =>
-      fields.every((field) => field == 'username')
-          ? authenticationStep
-          : detailsStep;
+  static int _stepFor(String field) {
+    if (field.startsWith('cloud')) return cloudStep;
+    if (field == 'username' || field.startsWith('sshKey')) return keyStep;
+    return detailsStep;
+  }
 
-  /// Turns the connection test on or off. Turning it on runs the test.
-  /// The key is only read on this device; it is never sent to the backend.
-  Future<void> setTestConnection(
-    bool enabled, {
+  /// Connects from this device with the chosen key, then disconnects.
+  Future<void> testConnection({
     required String host,
     required String port,
     required String username,
-    required String keyPath,
+    required String? keyPath,
   }) async {
-    state = state.copyWith(testConnection: enabled, connectionStatus: '');
-    if (!enabled) return;
-    final status = await _test(host, port, username, keyPath);
-    if (ref.mounted && state.testConnection) {
-      state = state.copyWith(connectionStatus: status);
+    if (state.isTesting) return;
+    state = state.copyWith(isTesting: true, connectionTest: null);
+    final result = await _test(host, int.tryParse(port), username, keyPath);
+    if (ref.mounted) {
+      state = state.copyWith(isTesting: false, connectionTest: result);
     }
   }
 
-  Future<String> _test(
-      String host, String port, String username, String keyPath) async {
-    if (host.isEmpty || username.isEmpty || keyPath.isEmpty) {
-      return '❌ Missing host/user/SSH key';
+  Future<ConnectionTest> _test(
+      String host, int? port, String username, String? keyPath) async {
+    if (host.isEmpty || port == null || username.isEmpty || keyPath == null) {
+      return (
+        succeeded: false,
+        message: 'Enter the host, port and username, and choose a key first.',
+      );
     }
     try {
       final connection = await ref.read(sshServiceProvider).connect(
-          host: host,
-          port: int.parse(port),
-          username: username,
-          keyPath: keyPath);
+          host: host, port: port, username: username, keyPath: keyPath);
       connection.close();
-      return '✅ Test connection successful';
+      return (succeeded: true, message: 'Connection successful.');
     } catch (e) {
-      return '❌ Connection failed: $e';
+      return (succeeded: false, message: 'Connection failed: $e');
     }
   }
 }

@@ -16,7 +16,7 @@ abstract class ServersApi {
   Future<List<SavedServer>> list();
 
   @POST('/api/v1/servers')
-  Future<SavedServer> create(@Body() SavedServer server);
+  Future<SavedServer> create(@Body() Map<String, dynamic> server);
 
   @DELETE('/api/v1/servers/{id}')
   Future<void> delete(@Path('id') int id);

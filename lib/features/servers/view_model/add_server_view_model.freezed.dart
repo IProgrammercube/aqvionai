@@ -14,7 +14,8 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$AddServerState {
 
- int get step; bool get isSaving; bool get testConnection; String get connectionStatus; String? get error;
+ int get step; bool get isSaving; bool get isTesting;/// Result of the last connection test. Null before a test.
+ ConnectionTest? get connectionTest; String? get error;
 /// Create a copy of AddServerState
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -25,16 +26,16 @@ $AddServerStateCopyWith<AddServerState> get copyWith => _$AddServerStateCopyWith
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is AddServerState&&(identical(other.step, step) || other.step == step)&&(identical(other.isSaving, isSaving) || other.isSaving == isSaving)&&(identical(other.testConnection, testConnection) || other.testConnection == testConnection)&&(identical(other.connectionStatus, connectionStatus) || other.connectionStatus == connectionStatus)&&(identical(other.error, error) || other.error == error));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is AddServerState&&(identical(other.step, step) || other.step == step)&&(identical(other.isSaving, isSaving) || other.isSaving == isSaving)&&(identical(other.isTesting, isTesting) || other.isTesting == isTesting)&&(identical(other.connectionTest, connectionTest) || other.connectionTest == connectionTest)&&(identical(other.error, error) || other.error == error));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,step,isSaving,testConnection,connectionStatus,error);
+int get hashCode => Object.hash(runtimeType,step,isSaving,isTesting,connectionTest,error);
 
 @override
 String toString() {
-  return 'AddServerState(step: $step, isSaving: $isSaving, testConnection: $testConnection, connectionStatus: $connectionStatus, error: $error)';
+  return 'AddServerState(step: $step, isSaving: $isSaving, isTesting: $isTesting, connectionTest: $connectionTest, error: $error)';
 }
 
 
@@ -45,7 +46,7 @@ abstract mixin class $AddServerStateCopyWith<$Res>  {
   factory $AddServerStateCopyWith(AddServerState value, $Res Function(AddServerState) _then) = _$AddServerStateCopyWithImpl;
 @useResult
 $Res call({
- int step, bool isSaving, bool testConnection, String connectionStatus, String? error
+ int step, bool isSaving, bool isTesting, ConnectionTest? connectionTest, String? error
 });
 
 
@@ -62,13 +63,13 @@ class _$AddServerStateCopyWithImpl<$Res>
 
 /// Create a copy of AddServerState
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? step = null,Object? isSaving = null,Object? testConnection = null,Object? connectionStatus = null,Object? error = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? step = null,Object? isSaving = null,Object? isTesting = null,Object? connectionTest = freezed,Object? error = freezed,}) {
   return _then(_self.copyWith(
 step: null == step ? _self.step : step // ignore: cast_nullable_to_non_nullable
 as int,isSaving: null == isSaving ? _self.isSaving : isSaving // ignore: cast_nullable_to_non_nullable
-as bool,testConnection: null == testConnection ? _self.testConnection : testConnection // ignore: cast_nullable_to_non_nullable
-as bool,connectionStatus: null == connectionStatus ? _self.connectionStatus : connectionStatus // ignore: cast_nullable_to_non_nullable
-as String,error: freezed == error ? _self.error : error // ignore: cast_nullable_to_non_nullable
+as bool,isTesting: null == isTesting ? _self.isTesting : isTesting // ignore: cast_nullable_to_non_nullable
+as bool,connectionTest: freezed == connectionTest ? _self.connectionTest : connectionTest // ignore: cast_nullable_to_non_nullable
+as ConnectionTest?,error: freezed == error ? _self.error : error // ignore: cast_nullable_to_non_nullable
 as String?,
   ));
 }
@@ -154,10 +155,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int step,  bool isSaving,  bool testConnection,  String connectionStatus,  String? error)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int step,  bool isSaving,  bool isTesting,  ConnectionTest? connectionTest,  String? error)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _AddServerState() when $default != null:
-return $default(_that.step,_that.isSaving,_that.testConnection,_that.connectionStatus,_that.error);case _:
+return $default(_that.step,_that.isSaving,_that.isTesting,_that.connectionTest,_that.error);case _:
   return orElse();
 
 }
@@ -175,10 +176,10 @@ return $default(_that.step,_that.isSaving,_that.testConnection,_that.connectionS
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int step,  bool isSaving,  bool testConnection,  String connectionStatus,  String? error)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int step,  bool isSaving,  bool isTesting,  ConnectionTest? connectionTest,  String? error)  $default,) {final _that = this;
 switch (_that) {
 case _AddServerState():
-return $default(_that.step,_that.isSaving,_that.testConnection,_that.connectionStatus,_that.error);case _:
+return $default(_that.step,_that.isSaving,_that.isTesting,_that.connectionTest,_that.error);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -195,10 +196,10 @@ return $default(_that.step,_that.isSaving,_that.testConnection,_that.connectionS
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int step,  bool isSaving,  bool testConnection,  String connectionStatus,  String? error)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int step,  bool isSaving,  bool isTesting,  ConnectionTest? connectionTest,  String? error)?  $default,) {final _that = this;
 switch (_that) {
 case _AddServerState() when $default != null:
-return $default(_that.step,_that.isSaving,_that.testConnection,_that.connectionStatus,_that.error);case _:
+return $default(_that.step,_that.isSaving,_that.isTesting,_that.connectionTest,_that.error);case _:
   return null;
 
 }
@@ -210,13 +211,14 @@ return $default(_that.step,_that.isSaving,_that.testConnection,_that.connectionS
 
 
 class _AddServerState implements AddServerState {
-  const _AddServerState({this.step = 0, this.isSaving = false, this.testConnection = false, this.connectionStatus = '', this.error});
+  const _AddServerState({this.step = 0, this.isSaving = false, this.isTesting = false, this.connectionTest, this.error});
   
 
 @override@JsonKey() final  int step;
 @override@JsonKey() final  bool isSaving;
-@override@JsonKey() final  bool testConnection;
-@override@JsonKey() final  String connectionStatus;
+@override@JsonKey() final  bool isTesting;
+/// Result of the last connection test. Null before a test.
+@override final  ConnectionTest? connectionTest;
 @override final  String? error;
 
 /// Create a copy of AddServerState
@@ -229,16 +231,16 @@ _$AddServerStateCopyWith<_AddServerState> get copyWith => __$AddServerStateCopyW
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _AddServerState&&(identical(other.step, step) || other.step == step)&&(identical(other.isSaving, isSaving) || other.isSaving == isSaving)&&(identical(other.testConnection, testConnection) || other.testConnection == testConnection)&&(identical(other.connectionStatus, connectionStatus) || other.connectionStatus == connectionStatus)&&(identical(other.error, error) || other.error == error));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _AddServerState&&(identical(other.step, step) || other.step == step)&&(identical(other.isSaving, isSaving) || other.isSaving == isSaving)&&(identical(other.isTesting, isTesting) || other.isTesting == isTesting)&&(identical(other.connectionTest, connectionTest) || other.connectionTest == connectionTest)&&(identical(other.error, error) || other.error == error));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,step,isSaving,testConnection,connectionStatus,error);
+int get hashCode => Object.hash(runtimeType,step,isSaving,isTesting,connectionTest,error);
 
 @override
 String toString() {
-  return 'AddServerState(step: $step, isSaving: $isSaving, testConnection: $testConnection, connectionStatus: $connectionStatus, error: $error)';
+  return 'AddServerState(step: $step, isSaving: $isSaving, isTesting: $isTesting, connectionTest: $connectionTest, error: $error)';
 }
 
 
@@ -249,7 +251,7 @@ abstract mixin class _$AddServerStateCopyWith<$Res> implements $AddServerStateCo
   factory _$AddServerStateCopyWith(_AddServerState value, $Res Function(_AddServerState) _then) = __$AddServerStateCopyWithImpl;
 @override @useResult
 $Res call({
- int step, bool isSaving, bool testConnection, String connectionStatus, String? error
+ int step, bool isSaving, bool isTesting, ConnectionTest? connectionTest, String? error
 });
 
 
@@ -266,13 +268,13 @@ class __$AddServerStateCopyWithImpl<$Res>
 
 /// Create a copy of AddServerState
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? step = null,Object? isSaving = null,Object? testConnection = null,Object? connectionStatus = null,Object? error = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? step = null,Object? isSaving = null,Object? isTesting = null,Object? connectionTest = freezed,Object? error = freezed,}) {
   return _then(_AddServerState(
 step: null == step ? _self.step : step // ignore: cast_nullable_to_non_nullable
 as int,isSaving: null == isSaving ? _self.isSaving : isSaving // ignore: cast_nullable_to_non_nullable
-as bool,testConnection: null == testConnection ? _self.testConnection : testConnection // ignore: cast_nullable_to_non_nullable
-as bool,connectionStatus: null == connectionStatus ? _self.connectionStatus : connectionStatus // ignore: cast_nullable_to_non_nullable
-as String,error: freezed == error ? _self.error : error // ignore: cast_nullable_to_non_nullable
+as bool,isTesting: null == isTesting ? _self.isTesting : isTesting // ignore: cast_nullable_to_non_nullable
+as bool,connectionTest: freezed == connectionTest ? _self.connectionTest : connectionTest // ignore: cast_nullable_to_non_nullable
+as ConnectionTest?,error: freezed == error ? _self.error : error // ignore: cast_nullable_to_non_nullable
 as String?,
   ));
 }

@@ -5,6 +5,7 @@ import 'package:aqvionai/core/network/api_exception.dart';
 import 'package:aqvionai/core/widgets/messages.dart';
 import 'package:aqvionai/features/servers/model/saved_server.dart';
 import 'package:aqvionai/features/servers/view/add_server_screen.dart';
+import 'package:aqvionai/features/servers/view/servers_theme.dart';
 import 'package:aqvionai/features/servers/view_model/server_list_view_model.dart';
 
 class ServerListScreen extends ConsumerStatefulWidget {
@@ -33,6 +34,7 @@ class _ServerListScreenState extends ConsumerState<ServerListScreen> {
         title: const Text("Remove server?"),
         content: Text(
           "\"${server.name}\" (${server.host}) will be removed from your list. "
+          "${server.sshKeyName == null ? "" : "Its stored SSH key will be deleted. "}"
           "The server itself is not affected.",
         ),
         actions: [
@@ -58,40 +60,43 @@ class _ServerListScreenState extends ConsumerState<ServerListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF1F2937),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF111827),
-        title: const Text("Servers"),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            tooltip: "Refresh",
-            onPressed: () => _viewModel.refresh(),
-          ),
-        ],
+    return Theme(
+      data: serversTheme,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text("Servers"),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.refresh),
+              tooltip: "Refresh",
+              onPressed: () => _viewModel.refresh(),
+            ),
+          ],
+        ),
+        floatingActionButton: FloatingActionButton.extended(
+          backgroundColor: serversPrimary,
+          foregroundColor: Colors.white,
+          icon: const Icon(Icons.add),
+          label: const Text("Add Server"),
+          onPressed: _addServer,
+        ),
+        body: _body(),
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: const Color(0xFF4F46E5),
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.add),
-        label: const Text("Add Server"),
-        onPressed: _addServer,
-      ),
-      body: _body(),
     );
   }
 
   Widget _body() {
     return switch (ref.watch(serverListViewModelProvider)) {
       AsyncError(:final error) => _message(
+          Icons.cloud_off_rounded,
           error is ApiException ? error.message : "Something went wrong.",
-          action: ElevatedButton(
+          action: FilledButton(
             onPressed: () => ref.invalidate(serverListViewModelProvider),
             child: const Text("Try again"),
           ),
         ),
       AsyncValue(value: final servers?) when servers.isEmpty => _message(
+          Icons.dns_rounded,
           "No servers yet. Add your first server to get started."),
       AsyncValue(value: final servers?) => RefreshIndicator(
           onRefresh: _viewModel.refresh,
@@ -100,53 +105,157 @@ class _ServerListScreenState extends ConsumerState<ServerListScreen> {
             // Leaves room for the Add Server button below the last item.
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
             itemCount: servers.length,
-            itemBuilder: (context, index) => _serverCard(servers[index]),
+            itemBuilder: (context, index) => Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 900),
+                child: _ServerCard(
+                  server: servers[index],
+                  onRemove: () => _delete(servers[index]),
+                ),
+              ),
+            ),
           ),
         ),
       _ => const Center(child: CircularProgressIndicator()),
     };
   }
 
-  Widget _message(String text, {Widget? action}) {
+  Widget _message(IconData icon, String text, {Widget? action}) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          spacing: 16,
           children: [
+            Icon(icon, size: 48, color: serversPrimary),
             Text(
               text,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white70, fontSize: 16),
+              style: const TextStyle(color: serversMutedText, fontSize: 16),
             ),
-            if (action != null) ...[const SizedBox(height: 16), action],
+            ?action,
           ],
         ),
       ),
     );
   }
+}
 
-  Widget _serverCard(SavedServer server) {
-    final details = [
-      "${server.username}@${server.host}  port ${server.port}",
-      if (server.group != null) "Group: ${server.group}",
-      if (server.description != null) server.description!,
-      if (server.tags.isNotEmpty) "Tags: ${server.tags.join(", ")}",
+class _ServerCard extends StatelessWidget {
+  const _ServerCard({required this.server, required this.onRemove});
+
+  final SavedServer server;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final cloud = [
+      ?server.cloudProvider,
+      ?server.cloudRegion,
+      ?server.cloudInstanceId,
     ];
-    return Card(
-      color: const Color(0xFF374151),
-      child: ListTile(
-        leading: const Icon(Icons.dns, color: Colors.white),
-        title: Text(server.name, style: const TextStyle(color: Colors.white)),
-        subtitle: Text(
-          details.join("\n"),
-          style: const TextStyle(color: Colors.white70),
-        ),
-        trailing: IconButton(
-          icon: const Icon(Icons.delete_outline, color: Colors.white70),
-          tooltip: "Remove",
-          onPressed: () => _delete(server),
-        ),
+    final keyName = server.sshKeyName;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.fromLTRB(16, 14, 8, 16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: serversLine),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: const Color(0xFFE8EEFD),
+              borderRadius: BorderRadius.circular(11),
+            ),
+            child: const Icon(Icons.dns_rounded, color: Color(0xFF2563EB)),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  server.name,
+                  style: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.w600),
+                ),
+                if (server.description != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      server.description!,
+                      style: const TextStyle(
+                          color: serversMutedText, fontSize: 13),
+                    ),
+                  ),
+                const SizedBox(height: 10),
+                _detail(Icons.terminal_rounded,
+                    "${server.username}@${server.host}, port ${server.port}"),
+                if (cloud.isNotEmpty)
+                  _detail(Icons.cloud_outlined, cloud.join(", ")),
+                if (server.group != null)
+                  _detail(Icons.folder_outlined, server.group!),
+                keyName == null
+                    ? _detail(Icons.key_off_outlined, "No SSH key stored",
+                        color: const Color(0xFF92400E))
+                    : _detail(Icons.key_rounded, "$keyName (encrypted)",
+                        color: const Color(0xFF15803D)),
+                if (server.tags.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [for (final tag in server.tags) _tag(tag)],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.delete_outline, color: serversMutedText),
+            tooltip: "Remove",
+            onPressed: onRemove,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _detail(IconData icon, String text,
+      {Color color = serversMutedText}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 5),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 17, color: color),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(text, style: TextStyle(color: color, fontSize: 13.5)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tag(String tag) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEEF2FF),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        tag,
+        style: const TextStyle(color: Color(0xFF4338CA), fontSize: 12),
       ),
     );
   }

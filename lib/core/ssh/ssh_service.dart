@@ -5,9 +5,19 @@ import 'package:dartssh2/dartssh2.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+/// A private key file. It has no toString, so the key can't end up in logs.
+class SshKeyFile {
+  const SshKeyFile({required this.name, required this.privateKey});
+
+  final String name;
+  final String privateKey;
+}
+
 /// Opens SSH connections. View models use this instead of dartssh2 directly.
 class SshService {
   const SshService();
+
+  static const _maxKeyBytes = 16384;
 
   /// Lets the user choose a private key file. Returns null if they cancel.
   Future<String?> pickKeyFile() async {
@@ -16,6 +26,36 @@ class SshService {
       allowedExtensions: ['pem', 'key'],
     );
     return file?.path;
+  }
+
+  /// Reads a key file. Throws a [FormatException] with a message for the user
+  /// if it can't be used.
+  Future<SshKeyFile> readKeyFile(String path) async {
+    final String privateKey;
+    try {
+      final file = File(path);
+      if (await file.length() > _maxKeyBytes) {
+        throw const FormatException('This file is too large to be an SSH key.');
+      }
+      privateKey = await file.readAsString();
+    } on FileSystemException {
+      throw const FormatException(
+          "The key file can't be read. Choose it again.");
+    }
+    final bool encrypted;
+    try {
+      encrypted = SSHKeyPair.isEncryptedPem(privateKey);
+      if (!encrypted) SSHKeyPair.fromPem(privateKey);
+    } catch (_) {
+      throw const FormatException(
+          'This file is not a supported SSH private key.');
+    }
+    if (encrypted) {
+      throw const FormatException(
+          'Keys protected by a passphrase are not supported yet.');
+    }
+    return SshKeyFile(
+        name: path.split(RegExp(r'[/\\]')).last, privateKey: privateKey);
   }
 
   /// Completes once the server has accepted the key.
