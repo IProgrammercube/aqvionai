@@ -9,12 +9,45 @@ import '../../support/test_app.dart';
 void main() {
   setUp(resetFakes);
 
+  testWidgets('servers are shown as cards that fit every size',
+      (tester) async {
+    backend.servers.addAll([
+      {
+        ...savedServer(),
+        'cloudProvider': 'AWS',
+        'cloudRegion': 'us-east-1d',
+        'cloudInstanceId': 'i-0123456789abcdef0',
+        'group': 'Linux Server',
+        'sshKeyName': 'aws.pem',
+      },
+      {...savedServer(), 'id': 2, 'name': 'Second'},
+    ]);
+    for (final (size, inOneRow) in [
+      (const Size(1280, 900), true),
+      (const Size(360, 740), false),
+    ]) {
+      useScreenSize(tester, size);
+      await showSettled(tester, const ServerListScreen());
+      expect(find.text('2 saved servers'), findsOneWidget);
+      expect(find.text('AWS, us-east-1d'), findsOneWidget);
+      expect(find.text('Not set'), findsNWidgets(4),
+          reason: 'cloud, instance, group and key of the second');
+      double top(String text) => tester.getTopLeft(find.text(text)).dy;
+      expect(top('Second') == top('Café'), inOneRow);
+      final buttons = find.widgetWithText(FilledButton, 'Connect');
+      expect(
+          tester.getTopLeft(buttons.first).dy ==
+              tester.getTopLeft(buttons.last).dy,
+          inOneRow);
+    }
+  });
+
   testWidgets('added server is saved and appears in the list', (tester) async {
     // Tall enough for the form's buttons to be on screen.
     useScreenSize(tester, const Size(1000, 1200));
     await showSettled(tester, const ServerListScreen());
     expect(find.textContaining('No servers yet'), findsOneWidget);
-    await tapAndSettle(tester, find.text('Add Server'));
+    await tapAndSettle(tester, find.text('+ Add server'));
 
     Future<void> next() => tapAndSettle(tester, find.text('Next'));
     Future<void> save() => tapAndSettle(tester, find.text('Save server'));
@@ -57,7 +90,8 @@ void main() {
 
     expect(find.byType(AddServerScreen), findsNothing);
     expect(find.text('Staging'), findsOneWidget);
-    expect(find.text('AWS, ap-south-1, i-0123'), findsOneWidget);
+    expect(find.text('AWS, ap-south-1'), findsOneWidget);
+    expect(find.text('i-0123'), findsOneWidget);
     expect(find.text('test.pem (encrypted)'), findsOneWidget);
     expect(backend.lastKey, {'name': 'test.pem', 'privateKey': 'test key'});
     expect(backend.servers.single['tags'], ['web', 'live']);

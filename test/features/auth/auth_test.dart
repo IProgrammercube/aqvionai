@@ -76,7 +76,7 @@ void main() {
     expect(find.text('Café'), findsOneWidget);
     expect(backend.authorization, ['Bearer token-1']);
 
-    await tapAndSettle(tester, find.byType(BackButton));
+    await tapAndSettle(tester, find.byTooltip('Back'));
     await tapAndSettle(tester, find.byTooltip('Open navigation menu'));
     await tapAndSettle(tester, find.text('Log out'));
     expect(find.byType(ServerLoginScreen), findsOneWidget);

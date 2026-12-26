@@ -94,7 +94,7 @@ Flow: Splash -> Login -> Dashboard -> Terminal / File Manager / Server Activity 
 | SSH connection with PEM key | Done | Owner confirmed on the AWS server, by hand and with a stored key (2026-12-27). Key auth only. Server identity is checked and remembered on each device |
 | Terminal | Done | Owner confirmed (2026-12-27). Interactive shell with a PTY, so `vi`, `top`, `sudo` and colours work. Tabs, each with its own connection to a saved or hand-entered server |
 | Add Server | Built, awaiting owner confirmation | Saves server and cloud details, plus an optional key file, to the backend, which encrypts the key |
-| Server List | Built, awaiting owner confirmation | List with cloud details and key status, refresh, add, remove, and Connect, Files and Activity, which use the stored key. No edit |
+| Server List | Built, awaiting owner confirmation | Cards, up to three in a row, with server, cloud and key details; refresh, add, remove, and Connect, Files and Activity, which use the stored key. No edit |
 | File Manager | Built, awaiting owner confirmation | Choose a server, then browse in tabs: folder tree, disk space, view and edit text files (up to 1 MB), new folder, file and script, rename, move, upload, upload and extract a zip, extract, download, folder as zip, delete, and the user's cron jobs. No permissions or search |
 | Server Activity | Built, awaiting owner confirmation | Choose a server, then see it live in tabs: CPU (also per core), memory, swap, disks, network and disk speed, charts of the last 5 minutes, and processes with sort, search, Stop and Force stop. Can be paused; updates every 2, 5 or 10 seconds. Services and logs are not included |
 | Docker, Kubernetes, Logs, Services, Deployments, Users & Roles, SSH Keys, Settings | Not started | Menu items only |
@@ -196,6 +196,13 @@ Usual order: architect -> backend -> frontend -> tester -> VAPT -> owner confirm
 ## Change log
 
 Newest first. App only; backend entries are in the backend's `CLAUDE.md`. Older entries name the file paths used at the time.
+
+### 2026-12-27 03:49 IST: New Server List design
+- **Done:** Rebuilt Server List from the owner's design: a header with back, the number of servers and Refresh; cards side by side (one per row on phones) with a blue top edge, labelled details and Connect, Files and Activity; and a dashed "+ Add server" card instead of the floating button. Missing details show "Not set"; tags are shown only when there are any. What the buttons do is unchanged. The design's font is not bundled, so the platform's default font is used.
+- **Files created:** `lib/features/servers/view/server_card.dart`
+- **Files changed:** `lib/features/servers/view/server_list_screen.dart`, `test/features/servers/servers_test.dart`, `test/features/auth/auth_test.dart`, `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** `flutter analyze` has no issues; 67 of 67 tests pass; viewed in a browser with sample data at computer and phone sizes. **Not verified:** Android and iOS; the macOS app was not rebuilt, as the owner had it open.
 
 ### 2026-12-27 03:31 IST: Server Activity
 - **Done:** Built live monitoring; features are listed in Feature status. It opens from the menu (formerly "Monitoring"), from an Activity button in Server List and from the mobile dashboard, where the Files card now works too. Nothing is installed on the server. A process is stopped only after confirmation and after checking that it is still the same one. Charts are drawn by the app, without a new package. Asking for a server, connecting and the connecting view are now shared with the File Manager.

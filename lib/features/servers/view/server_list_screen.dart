@@ -7,9 +7,39 @@ import 'package:aqvionai/features/activity/view/activity_screen.dart';
 import 'package:aqvionai/features/files/view/file_manager_screen.dart';
 import 'package:aqvionai/features/servers/model/saved_server.dart';
 import 'package:aqvionai/features/servers/view/add_server_screen.dart';
+import 'package:aqvionai/features/servers/view/server_card.dart';
 import 'package:aqvionai/features/servers/view/servers_theme.dart';
 import 'package:aqvionai/features/servers/view_model/server_list_view_model.dart';
 import 'package:aqvionai/features/terminal/view/terminal_screen.dart';
+
+final _theme = serversTheme.copyWith(
+  // Equally high buttons on computers and phones.
+  visualDensity: VisualDensity.standard,
+  colorScheme: serversTheme.colorScheme.copyWith(primary: serverCardBlue),
+  filledButtonTheme: FilledButtonThemeData(
+    style: FilledButton.styleFrom(
+      backgroundColor: serverCardBlue,
+      foregroundColor: Colors.white,
+      textStyle: _buttonText,
+      minimumSize: const Size(0, 44),
+      shape: _buttonShape,
+    ),
+  ),
+  outlinedButtonTheme: OutlinedButtonThemeData(
+    style: OutlinedButton.styleFrom(
+      foregroundColor: serversText,
+      backgroundColor: Colors.white,
+      textStyle: _buttonText,
+      side: const BorderSide(color: Color(0xFFCBD0DA)),
+      padding: const EdgeInsets.symmetric(horizontal: 18),
+      minimumSize: const Size(0, 44),
+      shape: _buttonShape,
+    ),
+  ),
+);
+const _buttonText = TextStyle(fontSize: 14, fontWeight: FontWeight.w600);
+final _buttonShape =
+    RoundedRectangleBorder(borderRadius: BorderRadius.circular(8));
 
 class ServerListScreen extends ConsumerStatefulWidget {
   const ServerListScreen({super.key});
@@ -66,33 +96,95 @@ class _ServerListScreenState extends ConsumerState<ServerListScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final servers = ref.watch(serverListViewModelProvider);
     return Theme(
-      data: serversTheme,
+      data: _theme,
       child: Scaffold(
-        appBar: AppBar(
-          title: const Text("Servers"),
-          actions: [
-            IconButton(
-              icon: const Icon(Icons.refresh),
-              tooltip: "Refresh",
-              onPressed: () => _viewModel.refresh(),
-            ),
+        body: Column(
+          children: [
+            _header(servers.value?.length),
+            Expanded(child: _body(servers)),
           ],
         ),
-        floatingActionButton: FloatingActionButton.extended(
-          backgroundColor: serversPrimary,
-          foregroundColor: Colors.white,
-          icon: const Icon(Icons.add),
-          label: const Text("Add Server"),
-          onPressed: _addServer,
-        ),
-        body: _body(),
       ),
     );
   }
 
-  Widget _body() {
-    return switch (ref.watch(serverListViewModelProvider)) {
+  /// The same width for the header and the cards below it.
+  Widget _centered(Widget child) => Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1108),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: child,
+          ),
+        ),
+      );
+
+  Widget _header(int? count) {
+    return Container(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(bottom: BorderSide(color: serversLine)),
+      ),
+      child: SafeArea(
+        bottom: false,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 76),
+          child: _centered(
+            Row(
+              spacing: 12,
+              children: [
+                if (Navigator.canPop(context))
+                  Tooltip(
+                    message: "Back",
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        fixedSize: const Size(44, 44),
+                        minimumSize: Size.zero,
+                        padding: EdgeInsets.zero,
+                      ),
+                      onPressed: () => Navigator.maybePop(context),
+                      child: const Icon(Icons.chevron_left_rounded),
+                    ),
+                  ),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text("Servers",
+                          style: TextStyle(
+                              fontSize: 23,
+                              height: 1.2,
+                              fontWeight: FontWeight.w700)),
+                      if (count != null)
+                        Text(
+                          switch (count) {
+                            0 => "No saved servers",
+                            1 => "1 saved server",
+                            _ => "$count saved servers",
+                          },
+                          style: const TextStyle(
+                              fontSize: 13, color: serversMutedText),
+                        ),
+                    ],
+                  ),
+                ),
+                OutlinedButton(
+                  onPressed: _viewModel.refresh,
+                  child: const Text("Refresh"),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _body(AsyncValue<List<SavedServer>> servers) {
+    return switch (servers) {
       AsyncError(:final error) => _message(
           Icons.cloud_off_rounded,
           error is ApiException ? error.message : "Something went wrong.",
@@ -101,35 +193,63 @@ class _ServerListScreenState extends ConsumerState<ServerListScreen> {
             child: const Text("Try again"),
           ),
         ),
-      AsyncValue(value: final servers?) when servers.isEmpty => _message(
-          Icons.dns_rounded,
-          "No servers yet. Add your first server to get started."),
       AsyncValue(value: final servers?) => RefreshIndicator(
           onRefresh: _viewModel.refresh,
-          child: ListView.builder(
+          child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
-            // Leaves room for the Add Server button below the last item.
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-            itemCount: servers.length,
-            itemBuilder: (context, index) => Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 900),
-                child: _ServerCard(
-                  server: servers[index],
-                  onConnect: () =>
-                      _open(TerminalScreen(server: servers[index])),
-                  onActivity: () =>
-                      _open(ActivityScreen(server: servers[index])),
-                  onFiles: () =>
-                      _open(FileManagerScreen(server: servers[index])),
-                  onRemove: () => _delete(servers[index]),
-                ),
-              ),
-            ),
+            padding: const EdgeInsets.symmetric(vertical: 24),
+            child: _centered(_cards(servers)),
           ),
         ),
       _ => const Center(child: CircularProgressIndicator()),
     };
+  }
+
+  /// Up to three cards next to each other, all of a row equally high.
+  Widget _cards(List<SavedServer> servers) {
+    const gap = 20.0;
+    final cards = [
+      for (final server in servers)
+        ServerCard(
+          server: server,
+          onConnect: () => _open(TerminalScreen(server: server)),
+          onActivity: () => _open(ActivityScreen(server: server)),
+          onFiles: () => _open(FileManagerScreen(server: server)),
+          onRemove: () => _delete(server),
+        ),
+      AddServerCard(onTap: _addServer),
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns =
+            ((constraints.maxWidth + gap) / (310 + gap)).floor().clamp(1, 3);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: gap,
+          children: [
+            if (servers.isEmpty)
+              const Text(
+                "No servers yet. Add your first server to get started.",
+                style: TextStyle(color: serversMutedText, fontSize: 16),
+              ),
+            for (var i = 0; i < cards.length; i += columns)
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: gap,
+                  children: [
+                    for (var j = i; j < i + columns; j++)
+                      Expanded(
+                          child: j < cards.length
+                              ? cards[j]
+                              : const SizedBox.shrink()),
+                  ],
+                ),
+              ),
+          ],
+        );
+      },
+    );
   }
 
   Widget _message(IconData icon, String text, {Widget? action}) {
@@ -149,156 +269,6 @@ class _ServerListScreenState extends ConsumerState<ServerListScreen> {
             ?action,
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _ServerCard extends StatelessWidget {
-  const _ServerCard({
-    required this.server,
-    required this.onConnect,
-    required this.onActivity,
-    required this.onFiles,
-    required this.onRemove,
-  });
-
-  final SavedServer server;
-  final VoidCallback onConnect;
-  final VoidCallback onActivity;
-  final VoidCallback onFiles;
-  final VoidCallback onRemove;
-
-  @override
-  Widget build(BuildContext context) {
-    final cloud = [
-      ?server.cloudProvider,
-      ?server.cloudRegion,
-      ?server.cloudInstanceId,
-    ];
-    final keyName = server.sshKeyName;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.fromLTRB(16, 14, 8, 16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: serversLine),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              color: const Color(0xFFE8EEFD),
-              borderRadius: BorderRadius.circular(11),
-            ),
-            child: const Icon(Icons.dns_rounded, color: Color(0xFF2563EB)),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  server.name,
-                  style: const TextStyle(
-                      fontSize: 16, fontWeight: FontWeight.w600),
-                ),
-                if (server.description != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(
-                      server.description!,
-                      style: const TextStyle(
-                          color: serversMutedText, fontSize: 13),
-                    ),
-                  ),
-                const SizedBox(height: 10),
-                _detail(Icons.terminal_rounded,
-                    "${server.username}@${server.host}, port ${server.port}"),
-                if (cloud.isNotEmpty)
-                  _detail(Icons.cloud_outlined, cloud.join(", ")),
-                if (server.group != null)
-                  _detail(Icons.folder_outlined, server.group!),
-                keyName == null
-                    ? _detail(Icons.key_off_outlined, "No SSH key stored",
-                        color: const Color(0xFF92400E))
-                    : _detail(Icons.key_rounded, "$keyName (encrypted)",
-                        color: const Color(0xFF15803D)),
-                if (server.tags.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [for (final tag in server.tags) _tag(tag)],
-                    ),
-                  ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
-                    FilledButton.icon(
-                      icon: const Icon(Icons.terminal_rounded, size: 18),
-                      label: const Text("Connect"),
-                      onPressed: onConnect,
-                    ),
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.folder_outlined, size: 18),
-                      label: const Text("Files"),
-                      onPressed: onFiles,
-                    ),
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.bar_chart_rounded, size: 18),
-                      label: const Text("Activity"),
-                      onPressed: onActivity,
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.delete_outline, color: serversMutedText),
-            tooltip: "Remove",
-            onPressed: onRemove,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _detail(IconData icon, String text,
-      {Color color = serversMutedText}) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 5),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 17, color: color),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(text, style: TextStyle(color: color, fontSize: 13.5)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _tag(String tag) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-      decoration: BoxDecoration(
-        color: const Color(0xFFEEF2FF),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        tag,
-        style: const TextStyle(color: Color(0xFF4338CA), fontSize: 12),
       ),
     );
   }
