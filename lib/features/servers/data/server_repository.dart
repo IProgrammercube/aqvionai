@@ -20,6 +20,8 @@ class ServerRepository {
               'sshKey': {'name': key.name, 'privateKey': key.privateKey},
           }));
 
+  Future<SshKeyFile> loadKey(int id) => guardApiCall(() => _api.key(id));
+
   Future<void> delete(int id) => guardApiCall(() => _api.delete(id));
 }
 

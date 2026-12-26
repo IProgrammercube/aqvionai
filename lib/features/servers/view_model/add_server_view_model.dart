@@ -103,12 +103,19 @@ class AddServerViewModel extends Notifier<AddServerState> {
       );
     }
     try {
-      final connection = await ref.read(sshServiceProvider).connect(
-          host: host, port: port, username: username, keyPath: keyPath);
+      final service = ref.read(sshServiceProvider);
+      final connection = await service.connect(
+        host: host,
+        port: port,
+        username: username,
+        key: await service.readKeyFile(keyPath),
+      );
       connection.close();
       return (succeeded: true, message: 'Connection successful.');
+    } on FormatException catch (e) {
+      return (succeeded: false, message: e.message);
     } catch (e) {
-      return (succeeded: false, message: 'Connection failed: $e');
+      return (succeeded: false, message: '$e');
     }
   }
 }

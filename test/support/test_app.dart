@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
@@ -60,6 +61,9 @@ class FakeBackend implements HttpClientAdapter {
       });
       return _json(servers.last, 201);
     }
+    if (options.path.endsWith('/ssh-key')) {
+      return _json({'name': 'aws.pem', 'privateKey': 'stored key'});
+    }
     if (options.method == 'DELETE') {
       servers.removeWhere((s) => options.path.endsWith('/${s['id']}'));
       return ResponseBody.fromString('', 204);
@@ -81,6 +85,28 @@ class FakeSsh implements SshService, SshConnection {
   bool rejectKey = false;
   String? unreadableKey;
   bool closed = false;
+  SshKeyFile? usedKey;
+  int? usedPort;
+
+  /// When set, only a connection trusting this new identity is accepted.
+  String? changedFingerprint;
+
+  /// When set, commands run until stopped.
+  bool keepRunning = false;
+  Completer<void> _running = Completer();
+  Completer<void> _done = Completer();
+
+  @override
+  String get fingerprint => 'SHA256:test';
+
+  @override
+  bool get firstSeen => true;
+
+  @override
+  Future<void> get done => _done.future;
+
+  @override
+  void stop() => _running.complete();
 
   @override
   Future<String?> pickKeyFile() async => '/keys/test.pem';
@@ -96,8 +122,16 @@ class FakeSsh implements SshService, SshConnection {
       {required String host,
       int port = 22,
       required String username,
-      required String keyPath}) async {
-    if (rejectKey) throw StateError('key rejected');
+      required SshKeyFile key,
+      String? trustedFingerprint}) async {
+    if (rejectKey) throw const SshException('key rejected');
+    if (changedFingerprint case final changed?
+        when changed != trustedFingerprint) {
+      throw HostIdentityChanged(changed);
+    }
+    usedKey = key;
+    usedPort = port;
+    _done = Completer();
     return this;
   }
 
@@ -106,6 +140,10 @@ class FakeSsh implements SshService, SshConnection {
       {required void Function(String) onOutput,
       required void Function(String) onError}) async {
     commands.add(command);
+    if (keepRunning) {
+      _running = Completer();
+      return _running.future;
+    }
     if (command.endsWith('&& pwd')) {
       onOutput("/srv/it's here");
     } else {
@@ -115,7 +153,10 @@ class FakeSsh implements SshService, SshConnection {
   }
 
   @override
-  void close() => closed = true;
+  void close() {
+    closed = true;
+    if (!_done.isCompleted) _done.complete();
+  }
 }
 
 late FakeBackend backend;

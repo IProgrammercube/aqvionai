@@ -1,17 +1,20 @@
 import 'dart:io';
 
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:aqvionai/core/ssh/known_hosts.dart';
 import 'package:aqvionai/core/ssh/ssh_service.dart';
 
 void main() {
+  const service = SshService(KnownHosts(FlutterSecureStorage()));
   late Directory folder;
   setUp(() => folder = Directory.systemTemp.createTempSync('ssh_key_test'));
   tearDown(() => folder.deleteSync(recursive: true));
 
   Future<SshKeyFile> read(String content) {
     final file = File('${folder.path}/server.pem')..writeAsStringSync(content);
-    return const SshService().readKeyFile(file.path);
+    return service.readKeyFile(file.path);
   }
 
   Matcher failsWith(String text) => throwsA(isA<FormatException>()
@@ -38,7 +41,7 @@ void main() {
   test('explains why a file cannot be used', () async {
     await expectLater(read('hello'), failsWith('not a supported'));
     await expectLater(read('x' * 20000), failsWith('too large'));
-    await expectLater(const SshService().readKeyFile('${folder.path}/none'),
+    await expectLater(service.readKeyFile('${folder.path}/none'),
         failsWith("can't be read"));
     await expectLater(
         read(await newKey('rsa', 'secret1')), failsWith('passphrase'));

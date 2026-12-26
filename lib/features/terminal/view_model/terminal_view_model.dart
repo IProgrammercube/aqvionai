@@ -1,17 +1,40 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import 'package:aqvionai/core/network/api_exception.dart';
 import 'package:aqvionai/core/ssh/ssh_service.dart';
+import 'package:aqvionai/features/servers/model/saved_server.dart';
+import 'package:aqvionai/features/servers/view_model/server_key_loader.dart';
 
 part 'terminal_view_model.freezed.dart';
+
+enum TerminalStatus { disconnected, connecting, connected }
+
+enum TerminalLineKind { info, success, error, command, output }
+
+/// [directory] is where a command was run. Null for other lines.
+typedef TerminalLine = ({
+  TerminalLineKind kind,
+  String text,
+  String? directory,
+});
 
 @freezed
 abstract class TerminalState with _$TerminalState {
   const factory TerminalState({
-    @Default(['Aqvion AI Terminal', 'Upload PEM file and connect...'])
-    List<String> lines,
-    String? keyPath,
-    @Default(false) bool isConnecting,
+    @Default(<TerminalLine>[]) List<TerminalLine> lines,
+    @Default(TerminalStatus.disconnected) TerminalStatus status,
+
+    /// Name of the key that will be used.
+    String? keyName,
+
+    /// The connected user and host.
+    @Default('') String login,
+    @Default('~') String directory,
+    @Default(false) bool isRunning,
+
+    /// New identity of a server that has changed, until the user decides.
+    String? changedFingerprint,
   }) = _TerminalState;
 }
 
@@ -19,13 +42,17 @@ abstract class TerminalState with _$TerminalState {
 /// the current directory is remembered here and applied to the next command.
 class TerminalViewModel extends Notifier<TerminalState> {
   static const _home = '~';
+  static const _maxLines = 2000;
 
   /// A plain `cd`, without other commands chained to it.
   static final _changeDirectory = RegExp(r'^cd(\s+[^;&|]*)?$');
 
+  /// `ll` is a shortcut of interactive shells, so it is missing here.
+  static final _longList = RegExp(r'^ll(?=\s|$)');
+
   SshConnection? _connection;
-  String _directory = _home;
-  String _login = '';
+  SshKeyFile? _key;
+  int? _savedServerId;
 
   @override
   TerminalState build() {
@@ -33,91 +60,154 @@ class TerminalViewModel extends Notifier<TerminalState> {
     return const TerminalState();
   }
 
-  String get _prompt => '[$_login $_directory]';
-
-  Future<void> pickKeyFile() async {
-    final path = await ref.read(sshServiceProvider).pickKeyFile();
-    if (!ref.mounted) return;
-    if (path == null) {
-      _print('❌ No PEM file selected');
-      return;
-    }
-    state = state.copyWith(keyPath: path);
-    _print('📂 PEM file selected: $path');
+  /// Prepares a saved server, whose stored key is fetched when connecting.
+  void useSavedServer(SavedServer server) {
+    _savedServerId = server.sshKeyName == null ? null : server.id;
+    state = state.copyWith(keyName: server.sshKeyName);
   }
 
-  Future<void> connect(String host, String username) async {
-    if (state.isConnecting) return;
-    final keyPath = state.keyPath;
-    if (host.isEmpty || username.isEmpty || keyPath == null) {
-      _print('❌ Missing host/user/pem file');
+  Future<void> pickKeyFile() async {
+    final service = ref.read(sshServiceProvider);
+    final path = await service.pickKeyFile();
+    if (path == null || !ref.mounted) return;
+    try {
+      final key = await service.readKeyFile(path);
+      if (!ref.mounted) return;
+      _key = key;
+      _savedServerId = null;
+      state = state.copyWith(keyName: key.name);
+    } on FormatException catch (e) {
+      _print(TerminalLineKind.error, e.message);
+    }
+  }
+
+  /// Pass [trustedFingerprint] once the user has accepted a changed identity.
+  Future<void> connect({
+    required String host,
+    required int port,
+    required String username,
+    String? trustedFingerprint,
+  }) async {
+    if (state.status != TerminalStatus.disconnected) return;
+    if (_key == null && _savedServerId == null) {
+      _print(TerminalLineKind.error, 'Choose a key file first.');
       return;
     }
-    state = state.copyWith(isConnecting: true);
+    state = state.copyWith(
+        status: TerminalStatus.connecting, changedFingerprint: null);
+    _print(TerminalLineKind.info, 'Connecting to $username@$host...');
     try {
-      final connection = await ref
-          .read(sshServiceProvider)
-          .connect(host: host, username: username, keyPath: keyPath);
+      final key = _savedServerId == null
+          ? _key!
+          : await ref.read(serverKeyLoaderProvider)(_savedServerId!);
+      if (!ref.mounted) return;
+      final connection = await ref.read(sshServiceProvider).connect(
+            host: host,
+            port: port,
+            username: username,
+            key: key,
+            trustedFingerprint: trustedFingerprint,
+          );
       if (!ref.mounted) {
         connection.close();
         return;
       }
-      _connection?.close();
-      _connection = connection;
-      _directory = _home;
-      _login = '$username@$host';
-      _print('✅ Connected to $_login');
-      _print(_prompt);
-    } catch (e) {
-      _print('❌ Connection failed: $e');
-    } finally {
-      if (ref.mounted) state = state.copyWith(isConnecting: false);
+      _connected(connection, '$username@$host');
+    } on HostIdentityChanged catch (e) {
+      _connectFailed(e.message);
+      if (ref.mounted) {
+        state = state.copyWith(changedFingerprint: e.fingerprint);
+      }
+    } on FormatException catch (e) {
+      _connectFailed(e.message);
+    } on SshException catch (e) {
+      _connectFailed(e.message);
+    } on ApiException catch (e) {
+      _connectFailed(e.message);
     }
   }
 
+  void _connected(SshConnection connection, String login) {
+    _connection = connection;
+    state = state.copyWith(
+        status: TerminalStatus.connected, login: login, directory: _home);
+    _print(TerminalLineKind.success, 'Connected to $login');
+    if (connection.firstSeen) {
+      _print(TerminalLineKind.info,
+          'First connection. Server identity saved: ${connection.fingerprint}');
+    }
+    connection.done.then((_) {
+      if (!ref.mounted || _connection != connection) return;
+      _connection = null;
+      state = state.copyWith(status: TerminalStatus.disconnected);
+      _print(TerminalLineKind.info, 'Disconnected from $login');
+    });
+  }
+
+  void _connectFailed(String message) {
+    if (!ref.mounted) return;
+    state = state.copyWith(status: TerminalStatus.disconnected);
+    _print(TerminalLineKind.error, message);
+  }
+
+  void disconnect() => _connection?.close();
+
+  void clear() => state = state.copyWith(lines: const []);
+
+  /// Stops the running command.
+  void stop() => _connection?.stop();
+
   Future<void> execute(String input) async {
     final command = input.trim();
-    if (command.isEmpty) return;
     final connection = _connection;
-    if (connection == null) {
-      _print('❌ Not connected');
-      return;
-    }
-    if (command == 'clear') {
-      state = state.copyWith(lines: [_prompt]);
-      return;
-    }
+    if (command.isEmpty || connection == null || state.isRunning) return;
+    if (command == 'clear') return clear();
+    if (command == 'exit') return disconnect();
 
-    _print('\$ $command');
+    _print(TerminalLineKind.command, command, directory: state.directory);
+    state = state.copyWith(isRunning: true);
+    void printError(String line) => _print(TerminalLineKind.error, line);
     try {
       if (_changeDirectory.hasMatch(command)) {
         String? newDirectory;
         await connection.run(
           '$_enterDirectory && $command && pwd',
           onOutput: (line) => newDirectory = line,
-          onError: (line) => _print('❌ $line'),
+          onError: printError,
         );
-        _directory = newDirectory ?? _directory;
+        if (ref.mounted && newDirectory != null) {
+          state = state.copyWith(directory: newDirectory!);
+        }
       } else {
         await connection.run(
-          '$_enterDirectory && $command',
-          onOutput: _print,
-          onError: (line) => _print('❌ $line'),
+          '$_enterDirectory && ${command.replaceFirst(_longList, 'ls -l')}',
+          onOutput: (line) => _print(TerminalLineKind.output, line),
+          onError: printError,
         );
       }
     } catch (e) {
-      _print('❌ Command failed: $e');
+      printError('Command failed: $e');
+    } finally {
+      if (ref.mounted) state = state.copyWith(isRunning: false);
     }
-    _print(_prompt);
   }
 
   /// Quoted, so directory names with spaces or symbols are safe.
-  String get _enterDirectory => _directory == _home
+  String get _enterDirectory => state.directory == _home
       ? 'cd ~'
-      : "cd '${_directory.replaceAll("'", r"'\''")}'";
+      : "cd '${state.directory.replaceAll("'", r"'\''")}'";
 
-  void _print(String line) {
-    if (ref.mounted) state = state.copyWith(lines: [...state.lines, line]);
+  /// Keeps only the latest lines, so long output can't slow the app down.
+  void _print(TerminalLineKind kind, String text, {String? directory}) {
+    if (!ref.mounted) return;
+    final lines = [
+      ...state.lines,
+      (kind: kind, text: text, directory: directory),
+    ];
+    state = state.copyWith(
+        lines: lines.length > _maxLines
+            ? lines.sublist(lines.length - _maxLines)
+            : lines);
   }
 }
 

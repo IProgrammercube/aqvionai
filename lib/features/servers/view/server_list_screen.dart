@@ -7,6 +7,7 @@ import 'package:aqvionai/features/servers/model/saved_server.dart';
 import 'package:aqvionai/features/servers/view/add_server_screen.dart';
 import 'package:aqvionai/features/servers/view/servers_theme.dart';
 import 'package:aqvionai/features/servers/view_model/server_list_view_model.dart';
+import 'package:aqvionai/features/terminal/view/terminal_screen.dart';
 
 class ServerListScreen extends ConsumerStatefulWidget {
   const ServerListScreen({super.key});
@@ -25,6 +26,13 @@ class _ServerListScreenState extends ConsumerState<ServerListScreen> {
       MaterialPageRoute(builder: (_) => const AddServerScreen()),
     );
     if (added == true && mounted) await _viewModel.refresh();
+  }
+
+  void _connect(SavedServer server) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => TerminalScreen(server: server)),
+    );
   }
 
   Future<void> _delete(SavedServer server) async {
@@ -110,6 +118,7 @@ class _ServerListScreenState extends ConsumerState<ServerListScreen> {
                 constraints: const BoxConstraints(maxWidth: 900),
                 child: _ServerCard(
                   server: servers[index],
+                  onConnect: () => _connect(servers[index]),
                   onRemove: () => _delete(servers[index]),
                 ),
               ),
@@ -143,9 +152,14 @@ class _ServerListScreenState extends ConsumerState<ServerListScreen> {
 }
 
 class _ServerCard extends StatelessWidget {
-  const _ServerCard({required this.server, required this.onRemove});
+  const _ServerCard({
+    required this.server,
+    required this.onConnect,
+    required this.onRemove,
+  });
 
   final SavedServer server;
+  final VoidCallback onConnect;
   final VoidCallback onRemove;
 
   @override
@@ -216,6 +230,12 @@ class _ServerCard extends StatelessWidget {
                       children: [for (final tag in server.tags) _tag(tag)],
                     ),
                   ),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  icon: const Icon(Icons.terminal_rounded, size: 18),
+                  label: const Text("Connect"),
+                  onPressed: onConnect,
+                ),
               ],
             ),
           ),

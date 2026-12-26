@@ -45,8 +45,8 @@ lib/
   main.dart                 app, Riverpod scope, return to login when the session ends
   core/                     shared by several features
     network/                Dio and backend address, token interceptor, ApiException
-    storage/                login token in secure storage
-    ssh/                    SSH connection, commands, key file picker
+    storage/                secure storage and the login token
+    ssh/                    SSH connection, commands, known server identities, key file picker
     widgets/                shared UI helpers
   features/
     auth/                   login and session
@@ -87,10 +87,10 @@ Flow: Splash -> Login -> Dashboard -> Terminal / Add Server.
 | Splash, responsive dashboard shell | Done | Dashboard shows no live data |
 | App login | Built, awaiting owner confirmation | Token is kept in secure storage, so a valid login (1 hour) survives a restart. Log out is in the sidebar and mobile drawer |
 | Backend | See its own `CLAUDE.md` | Login and saved servers APIs |
-| SSH connection with PEM key | Partial | Key auth only; port fixed at 22 in the terminal |
-| Terminal | Partial | One `execute()` per command, no PTY: `vim`, `top` and interactive `sudo` will not work |
+| SSH connection with PEM key | Built, awaiting owner confirmation | Key auth only. Server identity is checked and remembered on each device |
+| Terminal | Partial | Redesigned; connects by hand or from a saved server; Stop button. One `execute()` per command, no PTY: `vim`, `top` and interactive `sudo` will not work |
 | Add Server | Built, awaiting owner confirmation | Saves server and cloud details, plus an optional key file, to the backend, which encrypts the key |
-| Server List | Built, awaiting owner confirmation | List with cloud details and key status, refresh, add, remove. No edit, and no connecting to a server from the list yet |
+| Server List | Built, awaiting owner confirmation | List with cloud details and key status, refresh, add, remove, and Connect, which opens the terminal with the stored key. No edit |
 | File Manager, upload, download | Not started | Menu items only |
 | Monitoring / server activity | Not started | Menu items only |
 | Docker, Kubernetes, Logs, Services, Deployments, Users & Roles, SSH Keys, Settings | Not started | Menu items only |
@@ -101,8 +101,8 @@ The sidebar and the mobile drawer share one menu, `DashboardMenu`. Items marked 
 
 Requested by the user: file manager, full server activity view, SSH connectivity, file upload and download, and full SSH-like control. The order below is a suggestion.
 
-1. **Shared SSH layer.** `core/ssh/ssh_service.dart` now connects and runs commands outside the widgets. Still needed: one shared connection per server, shell, SFTP, reconnect. Add password login and host key checking.
-2. **Saved servers.** Server model, working Add Server and Server List, secrets in the platform's secure storage. Connect from the list.
+1. **Shared SSH layer.** `core/ssh/ssh_service.dart` now connects and runs commands outside the widgets. Still needed: one shared connection per server, shell, SFTP, reconnect. Add password login.
+2. **Saved servers.** Server model, working Add Server and Server List, and Connect from the list are built. Still needed: edit a server.
 3. **File Manager.** `dartssh2` SFTP: browse, upload and download with progress, create folder, rename, delete with confirmation, edit text files, permissions.
 4. **Server activity.** CPU, memory, disk, network, uptime, processes, logged-in users, services and logs, read by running Linux commands over SSH.
 5. **Full terminal.** Interactive PTY shell using `client.shell()` and a terminal emulator widget; multiple sessions.
@@ -125,13 +125,13 @@ Requested by the user: file manager, full server activity view, SSH connectivity
 
 **Security**
 - `assets/aws-server.pem` is a private key committed to git (since `29023e9`), present on all remote branches, and bundled into every app build. Replace the key on the server first, then remove the file and purge it from git history. Never read out or copy its contents.
-- The app talks to the backend over plain HTTP by default, and Add Server sends private keys over it. Use HTTPS before saving keys from another device, such as a phone.
-- No `onVerifyHostKey` handler is passed, so `dartssh2` accepts any host key (man-in-the-middle risk).
-- `features/terminal/view/terminal_screen.dart` has a real server address as its default host.
+- The app talks to the backend over plain HTTP by default, and private keys are sent over it when adding or connecting to a server. Use HTTPS before saving keys from another device, such as a phone.
+- Server identities are trusted on first connection, so an attack during the very first connection would not be noticed. If secure storage is unavailable, identities are not remembered.
+- Connecting to a saved server fetches its private key from the backend. It is held in memory only for connecting; never store or log it.
 
 **Terminal limits**
-- Each command is a separate SSH call without a PTY, so interactive programs do not work.
-- A dropped connection is only noticed when the next command fails.
+- Each command is a separate SSH call without a PTY, so interactive programs do not work, and neither do shell shortcuts (aliases) except `ll`.
+- There is no automatic reconnect. Output keeps the latest 2,000 lines. Stopping a command does not guarantee that the program on the server ends.
 
 **Dashboard**
 - Heading text on the dashboard is nearly invisible: the app theme is dark, so its default text is light, but the page and cards behind it are light.
@@ -174,6 +174,20 @@ Usual order: architect -> backend -> frontend -> tester -> VAPT -> owner confirm
 ## Change log
 
 Newest first. App only; backend entries are in the backend's `CLAUDE.md`. Older entries name the file paths used at the time.
+
+### 2026-12-27 01:36 IST: Connect from the server list, new terminal design
+- **Done:** Each saved server has a Connect button that opens the terminal and connects with its stored key. The terminal has a new design: connection form with port, status badge, fixed-width output with coloured errors, Stop (or Ctrl+C), copy, clear and disconnect; it follows a dropped connection. A server's identity is remembered on the first connection; if it changes, the connection stops until the user accepts it. Connection problems are explained in plain words. Removed the real server address that was the default host.
+- **Files created:** `lib/core/ssh/known_hosts.dart`, `lib/core/storage/secure_storage.dart`, `lib/features/servers/view_model/server_key_loader.dart`, `lib/features/terminal/view/terminal_theme.dart`, `lib/features/terminal/view/terminal_widgets.dart`
+- **Files changed:** `lib/core/ssh/ssh_service.dart`, `lib/core/storage/session_store.dart`; in `lib/features/servers/`: `data/server_repository.dart`, `data/servers_api.dart` and its generated file, `view/server_list_screen.dart`, `view_model/add_server_view_model.dart`; in `lib/features/terminal/`: `view/terminal_screen.dart`, `view_model/terminal_view_model.dart` and its generated file; `test/core/ssh_key_file_test.dart`, `test/features/terminal/terminal_test.dart`, `test/support/test_app.dart`, `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** `flutter analyze` has no issues; 27 of 27 tests pass; over real SSH to a temporary server on this Mac: commands, Stop, wrong key, unreachable port, changed identity; screens viewed in a browser with sample data at two sizes. The owner confirmed that terminal commands work on the AWS server (previous fix). **Not verified:** Connect with a stored key against the AWS server, saving identities in the macOS keychain, Android and iOS.
+
+### 2026-12-27 01:23 IST: Fixed terminal commands failing after connecting
+- **Done:** Every command failed with "Utf8Decoder is not a subtype of StreamTransformer". dartssh2 sends output as `Stream<Uint8List>`, which `transform` with a UTF-8 decoder rejects at run time; the output is now decoded with `bind`. The fault dates from the move to MVVM and was missed because the tests use a fake SSH connection. `ll` now runs as `ls -l`, since shell shortcuts do not exist without an interactive shell.
+- **Files created:** `test/core/ssh_output_test.dart`
+- **Files changed:** `lib/core/ssh/ssh_service.dart`, `lib/features/terminal/view_model/terminal_view_model.dart`, `test/features/terminal/terminal_test.dart`, `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** the error was reproduced and then gone over a real SSH connection to a temporary SSH server on this Mac (output, errors, accents, 20,000 lines); `flutter analyze` has no issues; 22 of 22 tests pass. The owner's screenshot shows key login to the AWS server works. **Not verified:** commands on the AWS server after the fix; the macOS app was not rebuilt, as the owner had it open.
 
 ### 2026-12-26 21:55 IST: Completed the S3 key plan note
 - **Done:** Added what to build first, who can do what, and safety points to the S3 plan in the Roadmap. No app code changed.

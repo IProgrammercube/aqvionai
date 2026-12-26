@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'package:aqvionai/core/storage/secure_storage.dart';
+
 /// Keeps the login token in the platform's secure storage.
 ///
 /// If secure storage is unavailable, the token still works until the app closes.
@@ -82,10 +84,7 @@ class SessionStore {
 }
 
 final sessionStoreProvider = Provider<SessionStore>((ref) {
-  final store = SessionStore(const FlutterSecureStorage(
-    // The data protection keychain needs an Apple signing team; the login keychain does not.
-    mOptions: MacOsOptions(usesDataProtectionKeychain: false),
-  ));
+  final store = SessionStore(ref.watch(secureStorageProvider));
   ref.onDispose(store.dispose);
   return store;
 });
