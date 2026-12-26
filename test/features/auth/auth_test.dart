@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,6 +23,17 @@ void main() {
     await login(tester, 'right');
     expect(find.byType(DashboardScreen), findsOneWidget);
     expect(await storage.read(key: 'access_token'), 'token-1');
+  });
+
+  testWidgets('macOS development builds log in without using the keychain',
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    FlutterSecureStorage.setMockInitialValues({'access_token': 'old'});
+    await showSettled(tester, const ServerLoginScreen());
+    await login(tester, 'right');
+    expect(find.byType(DashboardScreen), findsOneWidget);
+    expect(await storage.readAll(), {'access_token': 'old'});
+    debugDefaultTargetPlatformOverride = null;
   });
 
   testWidgets('a valid saved login skips the login screen', (tester) async {

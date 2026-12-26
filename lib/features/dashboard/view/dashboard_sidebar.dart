@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:aqvionai/features/activity/view/activity_screen.dart';
 import 'package:aqvionai/features/auth/view_model/session_view_model.dart';
+import 'package:aqvionai/features/files/view/file_manager_screen.dart';
 import 'package:aqvionai/features/servers/view/add_server_screen.dart';
 import 'package:aqvionai/features/servers/view/server_list_screen.dart';
 import 'package:aqvionai/features/terminal/view/terminal_screen.dart';
@@ -46,6 +48,12 @@ class _DashboardMenuState extends ConsumerState<DashboardMenu> {
     final navigator = Navigator.of(context);
     if (widget.inDrawer) navigator.pop();
     navigator.push(MaterialPageRoute(builder: (_) => screen));
+  }
+
+  void _chooseServerFor(void Function(NavigatorState navigator) open) {
+    final navigator = Navigator.of(context);
+    if (widget.inDrawer) navigator.pop();
+    open(navigator);
   }
 
   void _comingSoon(String feature) {
@@ -143,16 +151,22 @@ class _DashboardMenuState extends ConsumerState<DashboardMenu> {
                       const Color(0xFF4F46E5),
                       "Kubernetes",
                       "Manage pods, deployments, services, namespaces and logs."),
-                  _soonItem(
-                      Icons.bar_chart_rounded,
-                      const Color(0xFF16A34A),
-                      "Monitoring",
-                      "Real-time CPU, memory, disk, network usage & processes."),
-                  _soonItem(
-                      Icons.folder_rounded,
-                      const Color(0xFFD97706),
-                      "File Manager",
-                      "Upload, download, delete, edit files, permissions, search."),
+                  _MenuItem(
+                    icon: Icons.bar_chart_rounded,
+                    color: const Color(0xFF16A34A),
+                    title: "Server Activity",
+                    description:
+                        "Live CPU, memory, disk, network and processes.",
+                    onTap: () => _chooseServerFor(openActivity),
+                  ),
+                  _MenuItem(
+                    icon: Icons.folder_rounded,
+                    color: const Color(0xFFD97706),
+                    title: "File Manager",
+                    description:
+                        "Browse, edit, upload and download files, and manage cron jobs.",
+                    onTap: () => _chooseServerFor(openFileManager),
+                  ),
                   _soonItem(
                       Icons.article_rounded,
                       const Color(0xFFDC2626),

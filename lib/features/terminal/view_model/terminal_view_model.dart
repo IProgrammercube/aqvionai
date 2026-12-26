@@ -1,56 +1,57 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:xterm/core.dart';
 
 import 'package:aqvionai/core/network/api_exception.dart';
+import 'package:aqvionai/core/ssh/connection_status.dart';
 import 'package:aqvionai/core/ssh/ssh_service.dart';
 import 'package:aqvionai/features/servers/model/saved_server.dart';
 import 'package:aqvionai/features/servers/view_model/server_key_loader.dart';
 
 part 'terminal_view_model.freezed.dart';
 
-enum TerminalStatus { disconnected, connecting, connected }
-
-enum TerminalLineKind { info, success, error, command, output }
-
-/// [directory] is where a command was run. Null for other lines.
-typedef TerminalLine = ({
-  TerminalLineKind kind,
-  String text,
-  String? directory,
-});
-
 @freezed
 abstract class TerminalState with _$TerminalState {
   const factory TerminalState({
-    @Default(<TerminalLine>[]) List<TerminalLine> lines,
-    @Default(TerminalStatus.disconnected) TerminalStatus status,
+    @Default(ConnectionStatus.disconnected) ConnectionStatus status,
 
     /// Name of the key that will be used.
     String? keyName,
 
-    /// The connected user and host.
+    /// The user and host last connected to. Empty before the first connection.
     @Default('') String login,
-    @Default('~') String directory,
-    @Default(false) bool isRunning,
+
+    /// Why the last connection failed or ended.
+    ConnectionNotice? notice,
+
+    /// Whether Ctrl applies to the next typed letter.
+    @Default(false) bool ctrlArmed,
 
     /// New identity of a server that has changed, until the user decides.
     String? changedFingerprint,
   }) = _TerminalState;
 }
 
-/// Runs commands on a server over SSH. Each command is a separate SSH call, so
-/// the current directory is remembered here and applied to the next command.
+/// An interactive shell on a server, as in any SSH program.
 class TerminalViewModel extends Notifier<TerminalState> {
-  static const _home = '~';
-  static const _maxLines = 2000;
+  TerminalViewModel(this.tabId);
 
-  /// A plain `cd`, without other commands chained to it.
-  static final _changeDirectory = RegExp(r'^cd(\s+[^;&|]*)?$');
+  final int tabId;
 
-  /// `ll` is a shortcut of interactive shells, so it is missing here.
-  static final _longList = RegExp(r'^ll(?=\s|$)');
+  /// Leaves full-screen, mouse, paste and cursor modes that a program may have
+  /// left on when the connection ended.
+  static const _resetModes = '\x1b[?1049l\x1b[?1000l\x1b[?1002l\x1b[?1003l'
+      '\x1b[?1006l\x1b[?2004l\x1b[?1l\x1b[?25h\x1b[0m\r\n';
+
+  /// Holds the screen contents and turns key presses into terminal input.
+  late final terminal = Terminal(
+    maxLines: 10000,
+    onOutput: _send,
+    onResize: (columns, rows, _, _) => _shell?.resize(columns, rows),
+  );
 
   SshConnection? _connection;
+  SshShell? _shell;
   SshKeyFile? _key;
   int? _savedServerId;
 
@@ -75,9 +76,9 @@ class TerminalViewModel extends Notifier<TerminalState> {
       if (!ref.mounted) return;
       _key = key;
       _savedServerId = null;
-      state = state.copyWith(keyName: key.name);
+      state = state.copyWith(keyName: key.name, notice: null);
     } on FormatException catch (e) {
-      _print(TerminalLineKind.error, e.message);
+      _connectFailed(e.message);
     }
   }
 
@@ -88,31 +89,32 @@ class TerminalViewModel extends Notifier<TerminalState> {
     required String username,
     String? trustedFingerprint,
   }) async {
-    if (state.status != TerminalStatus.disconnected) return;
+    if (state.status != ConnectionStatus.disconnected) return;
     if (_key == null && _savedServerId == null) {
-      _print(TerminalLineKind.error, 'Choose a key file first.');
-      return;
+      return _connectFailed('Choose a key file first.');
     }
     state = state.copyWith(
-        status: TerminalStatus.connecting, changedFingerprint: null);
-    _print(TerminalLineKind.info, 'Connecting to $username@$host...');
+      status: ConnectionStatus.connecting,
+      notice: null,
+      changedFingerprint: null,
+    );
+    SshConnection? connection;
     try {
       final key = _savedServerId == null
           ? _key!
           : await ref.read(serverKeyLoaderProvider)(_savedServerId!);
       if (!ref.mounted) return;
-      final connection = await ref.read(sshServiceProvider).connect(
+      connection = await ref.read(sshServiceProvider).connect(
             host: host,
             port: port,
             username: username,
             key: key,
             trustedFingerprint: trustedFingerprint,
           );
-      if (!ref.mounted) {
-        connection.close();
-        return;
-      }
-      _connected(connection, '$username@$host');
+      final shell = await connection.openShell(
+          columns: terminal.viewWidth, rows: terminal.viewHeight);
+      if (!ref.mounted) return connection.close();
+      _connected(connection, shell, '$username@$host');
     } on HostIdentityChanged catch (e) {
       _connectFailed(e.message);
       if (ref.mounted) {
@@ -121,96 +123,77 @@ class TerminalViewModel extends Notifier<TerminalState> {
     } on FormatException catch (e) {
       _connectFailed(e.message);
     } on SshException catch (e) {
+      connection?.close();
       _connectFailed(e.message);
     } on ApiException catch (e) {
       _connectFailed(e.message);
     }
   }
 
-  void _connected(SshConnection connection, String login) {
+  void _connected(SshConnection connection, SshShell shell, String login) {
     _connection = connection;
-    state = state.copyWith(
-        status: TerminalStatus.connected, login: login, directory: _home);
-    _print(TerminalLineKind.success, 'Connected to $login');
+    _shell = shell;
     if (connection.firstSeen) {
-      _print(TerminalLineKind.info,
-          'First connection. Server identity saved: ${connection.fingerprint}');
+      terminal.write('\x1b[90mFirst connection. Server identity saved: '
+          '${connection.fingerprint}\x1b[0m\r\n');
     }
-    connection.done.then((_) {
+    shell.output.listen(terminal.write, onError: (_) {});
+    // The window may have changed size while the shell was starting.
+    shell.resize(terminal.viewWidth, terminal.viewHeight);
+    state = state.copyWith(status: ConnectionStatus.connected, login: login);
+    Future.any([shell.done, connection.done]).then((_) {
+      connection.close();
       if (!ref.mounted || _connection != connection) return;
       _connection = null;
-      state = state.copyWith(status: TerminalStatus.disconnected);
-      _print(TerminalLineKind.info, 'Disconnected from $login');
+      _shell = null;
+      terminal.write(_resetModes);
+      state = state.copyWith(
+        status: ConnectionStatus.disconnected,
+        ctrlArmed: false,
+        notice: (text: 'Disconnected from $login.', isError: false),
+      );
     });
   }
 
   void _connectFailed(String message) {
     if (!ref.mounted) return;
-    state = state.copyWith(status: TerminalStatus.disconnected);
-    _print(TerminalLineKind.error, message);
+    state = state.copyWith(
+      status: ConnectionStatus.disconnected,
+      notice: (text: message, isError: true),
+    );
   }
 
   void disconnect() => _connection?.close();
 
-  void clear() => state = state.copyWith(lines: const []);
+  /// Turns Ctrl on or off for the next letter, for keyboards without that key.
+  void toggleCtrl() => state = state.copyWith(ctrlArmed: !state.ctrlArmed);
 
-  /// Stops the running command.
-  void stop() => _connection?.stop();
-
-  Future<void> execute(String input) async {
-    final command = input.trim();
-    final connection = _connection;
-    if (command.isEmpty || connection == null || state.isRunning) return;
-    if (command == 'clear') return clear();
-    if (command == 'exit') return disconnect();
-
-    _print(TerminalLineKind.command, command, directory: state.directory);
-    state = state.copyWith(isRunning: true);
-    void printError(String line) => _print(TerminalLineKind.error, line);
-    try {
-      if (_changeDirectory.hasMatch(command)) {
-        String? newDirectory;
-        await connection.run(
-          '$_enterDirectory && $command && pwd',
-          onOutput: (line) => newDirectory = line,
-          onError: printError,
-        );
-        if (ref.mounted && newDirectory != null) {
-          state = state.copyWith(directory: newDirectory!);
-        }
-      } else {
-        await connection.run(
-          '$_enterDirectory && ${command.replaceFirst(_longList, 'ls -l')}',
-          onOutput: (line) => _print(TerminalLineKind.output, line),
-          onError: printError,
-        );
+  void _send(String input) {
+    if (ref.mounted && state.ctrlArmed) {
+      state = state.copyWith(ctrlArmed: false);
+      final letter = input.toLowerCase();
+      if (RegExp(r'^[a-z]$').hasMatch(letter)) {
+        input = String.fromCharCode(letter.codeUnitAt(0) & 0x1f);
       }
-    } catch (e) {
-      printError('Command failed: $e');
-    } finally {
-      if (ref.mounted) state = state.copyWith(isRunning: false);
     }
+    _shell?.write(input);
   }
 
-  /// Quoted, so directory names with spaces or symbols are safe.
-  String get _enterDirectory => state.directory == _home
-      ? 'cd ~'
-      : "cd '${state.directory.replaceAll("'", r"'\''")}'";
+  /// Everything in the terminal, including what has scrolled away.
+  String get outputText => terminal.buffer.getText().trimRight();
 
-  /// Keeps only the latest lines, so long output can't slow the app down.
-  void _print(TerminalLineKind kind, String text, {String? directory}) {
-    if (!ref.mounted) return;
-    final lines = [
-      ...state.lines,
-      (kind: kind, text: text, directory: directory),
-    ];
-    state = state.copyWith(
-        lines: lines.length > _maxLines
-            ? lines.sublist(lines.length - _maxLines)
-            : lines);
+  /// Clears earlier output. Ctrl+L makes the shell draw its prompt again.
+  void clear() {
+    if (_shell == null) {
+      terminal.write('\x1b[2J\x1b[3J\x1b[H');
+    } else {
+      terminal.write('\x1b[3J');
+      _shell!.write('\x0c');
+    }
   }
 }
 
-final terminalViewModelProvider =
-    NotifierProvider.autoDispose<TerminalViewModel, TerminalState>(
-        TerminalViewModel.new);
+/// One terminal per tab, each with its own connection. Closing the tab
+/// discards its view model, which closes the connection.
+final terminalViewModelProvider = NotifierProvider.autoDispose
+    .family<TerminalViewModel, TerminalState, int>(TerminalViewModel.new);

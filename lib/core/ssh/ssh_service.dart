@@ -8,6 +8,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aqvionai/core/ssh/known_hosts.dart';
+import 'package:aqvionai/core/ssh/remote_files.dart';
+import 'package:aqvionai/core/ssh/sftp_files.dart';
 
 /// A private key file. It has no toString, so the key can't end up in logs.
 class SshKeyFile {
@@ -157,18 +159,51 @@ abstract interface class SshConnection {
   /// Completes when the connection ends for any reason.
   Future<void> get done;
 
-  /// Runs one command, reporting each line of output, until it finishes or is
-  /// stopped.
-  Future<void> run(
-    String command, {
-    required void Function(String line) onOutput,
-    required void Function(String line) onError,
-  });
+  /// Starts the user's shell in a terminal of the given size, so that
+  /// full-screen programs and password prompts work.
+  Future<SshShell> openShell({required int columns, required int rows});
 
-  /// Stops the running command, if there is one.
-  void stop();
+  /// Starts one command without a terminal. Quote parts of it that come from
+  /// the user or the server with [shellQuote].
+  Future<SshProcess> start(String command);
+
+  /// Runs a command to its end, or stops it after [timeout]. [input] is what
+  /// the command reads.
+  Future<SshResult> run(String command,
+      {String input = '', Duration timeout = const Duration(minutes: 2)});
+
+  Future<RemoteFiles> openFiles();
 
   void close();
+}
+
+/// Makes [text] a single, harmless word of a shell command.
+String shellQuote(String text) => "'${text.replaceAll("'", r"'\''")}'";
+
+/// [exitCode] is null if the command was stopped.
+typedef SshResult = ({int? exitCode, String output, String errors});
+
+abstract interface class SshProcess {
+  /// Must be listened to. Pausing it pauses the command.
+  Stream<Uint8List> get output;
+
+  /// Completes when the command ends, without the output.
+  Future<SshResult> get result;
+
+  void stop();
+}
+
+abstract interface class SshShell {
+  /// Text and control codes to show in the terminal.
+  Stream<String> get output;
+
+  /// Completes when the shell ends, for example after `exit`.
+  Future<void> get done;
+
+  /// Sends what the user types.
+  void write(String input);
+
+  void resize(int columns, int rows);
 }
 
 class DartSshConnection implements SshConnection {
@@ -176,7 +211,6 @@ class DartSshConnection implements SshConnection {
       {required this.fingerprint, required this.firstSeen});
 
   final SSHClient _client;
-  Completer<void>? _stopped;
 
   @override
   final String fingerprint;
@@ -188,46 +222,128 @@ class DartSshConnection implements SshConnection {
   Future<void> get done => _client.done.catchError((_) {});
 
   @override
-  Future<void> run(
-    String command, {
-    required void Function(String line) onOutput,
-    required void Function(String line) onError,
-  }) async {
-    final stopped = _stopped = Completer<void>();
-    final session = await _client.execute(command);
-    void Function(String) unlessStopped(void Function(String) report) =>
-        (line) {
-          if (!stopped.isCompleted) report(line);
-        };
+  Future<SshShell> openShell({required int columns, required int rows}) async {
     try {
-      await Future.any([
-        Future.wait([
-          sshLines(session.stdout).forEach(unlessStopped(onOutput)),
-          sshLines(session.stderr).forEach(unlessStopped(onError)),
-        ]),
-        stopped.future,
-      ]);
-      if (stopped.isCompleted) session.kill(SSHSignal.INT);
-    } finally {
-      session.close();
+      return DartSshShell(await _client.shell(
+          pty: SSHPtyConfig(width: columns, height: rows)));
+    } catch (_) {
+      throw const SshException('The server did not open a terminal session.');
     }
   }
 
   @override
-  void stop() {
-    final stopped = _stopped;
-    if (stopped != null && !stopped.isCompleted) stopped.complete();
+  Future<SshProcess> start(String command) async {
+    try {
+      return DartSshProcess(await _client.execute(command));
+    } catch (_) {
+      throw const SshException('The connection to the server was lost.');
+    }
+  }
+
+  @override
+  Future<SshResult> run(String command,
+      {String input = '',
+      Duration timeout = const Duration(minutes: 2)}) async {
+    final process = await start(command) as DartSshProcess;
+    try {
+      return await () async {
+        process.send(input);
+        final output = await sshText(process.output).join();
+        final result = await process.result;
+        if (result.exitCode == null) {
+          throw const SshException(
+              'The server stopped before it had answered.');
+        }
+        return (
+          exitCode: result.exitCode,
+          output: output,
+          errors: result.errors,
+        );
+      }()
+          .timeout(timeout);
+    } on TimeoutException {
+      throw const SshException('The server took too long to answer.');
+    } finally {
+      process.stop();
+    }
+  }
+
+  @override
+  Future<RemoteFiles> openFiles() async {
+    try {
+      return SftpFiles(await _client.sftp(), done);
+    } catch (_) {
+      throw const SshException(
+          'This server does not offer file access (SFTP).');
+    }
   }
 
   @override
   void close() => _client.close();
 }
 
-/// Decodes command output into lines. Uses `bind` because dartssh2 sends a
-/// `Stream<Uint8List>`, on which `transform` with a UTF-8 decoder fails.
+class DartSshProcess implements SshProcess {
+  DartSshProcess(this._session) {
+    _errors = sshText(_session.stderr).join().catchError((_) => '');
+  }
+
+  final SSHSession _session;
+  late final Future<String> _errors;
+
+  @override
+  Stream<Uint8List> get output => _session.stdout;
+
+  @override
+  Future<SshResult> get result async {
+    final exitCode = await _session.waitForExit();
+    return (exitCode: exitCode, output: '', errors: await _errors);
+  }
+
+  /// Sends everything the command reads, then ends its input.
+  void send(String input) {
+    if (input.isNotEmpty) _session.write(utf8.encode(input));
+    _session.stdin.close();
+  }
+
+  @override
+  void stop() {
+    try {
+      // Closing alone leaves the command running on the server.
+      if (_session.exitCode == null) _session.kill(SSHSignal.TERM);
+      _session.close();
+    } on SSHError {
+      // The connection is already closed.
+    }
+  }
+}
+
+class DartSshShell implements SshShell {
+  DartSshShell(this._session) {
+    // A terminal session sends everything as normal output.
+    _session.stderr.drain<void>().ignore();
+  }
+
+  final SSHSession _session;
+
+  @override
+  Stream<String> get output => sshText(_session.stdout);
+
+  @override
+  Future<void> get done => _session.done.catchError((_) {});
+
+  @override
+  void write(String input) => _session.write(utf8.encode(input));
+
+  @override
+  void resize(int columns, int rows) => _session.resizeTerminal(columns, rows);
+}
+
+/// Decodes output, including characters split between packets. Uses `bind`
+/// because dartssh2 sends a `Stream<Uint8List>`, on which `transform` with a
+/// UTF-8 decoder fails.
 @visibleForTesting
-Stream<String> sshLines(Stream<List<int>> bytes) => const LineSplitter()
-    .bind(const Utf8Decoder(allowMalformed: true).bind(bytes));
+Stream<String> sshText(Stream<List<int>> bytes) =>
+    const Utf8Decoder(allowMalformed: true).bind(bytes);
 
 final sshServiceProvider =
     Provider<SshService>((ref) => SshService(ref.watch(knownHostsProvider)));

@@ -9,9 +9,14 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:aqvionai/core/network/dio_provider.dart';
+import 'package:aqvionai/core/ssh/remote_files.dart';
 import 'package:aqvionai/core/ssh/ssh_service.dart';
 import 'package:aqvionai/core/storage/session_store.dart';
+import 'package:aqvionai/features/files/data/local_files.dart';
 import 'package:aqvionai/main.dart';
+
+import 'fake_activity.dart';
+import 'fake_files.dart';
 
 /// In-memory stand-in for the backend, below Dio, so the real API code is tested.
 class FakeBackend implements HttpClientAdapter {
@@ -80,8 +85,17 @@ class FakeBackend implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
-class FakeSsh implements SshService, SshConnection {
-  final List<String> commands = [];
+class FakeSsh implements SshService {
+  FakeSsh({FakeActivity? activity}) : activity = activity ?? FakeActivity();
+
+  /// Everything typed, by all connections.
+  String typed = '';
+  final List<FakeConnection> connections = [];
+  final files = FakeFiles();
+  final FakeActivity activity;
+
+  /// How packing a folder ends. Null if the connection is lost.
+  int? packExitCode = 0;
   bool rejectKey = false;
   String? unreadableKey;
   bool closed = false;
@@ -91,22 +105,8 @@ class FakeSsh implements SshService, SshConnection {
   /// When set, only a connection trusting this new identity is accepted.
   String? changedFingerprint;
 
-  /// When set, commands run until stopped.
-  bool keepRunning = false;
-  Completer<void> _running = Completer();
-  Completer<void> _done = Completer();
-
-  @override
-  String get fingerprint => 'SHA256:test';
-
-  @override
-  bool get firstSeen => true;
-
-  @override
-  Future<void> get done => _done.future;
-
-  @override
-  void stop() => _running.complete();
+  /// Hosts with an open connection.
+  final List<String> openHosts = [];
 
   @override
   Future<String?> pickKeyFile() async => '/keys/test.pem';
@@ -131,41 +131,89 @@ class FakeSsh implements SshService, SshConnection {
     }
     usedKey = key;
     usedPort = port;
-    _done = Completer();
+    openHosts.add(host);
+    final connection = FakeConnection(this, host);
+    connections.add(connection);
+    return connection;
+  }
+}
+
+/// Answers `hostname` with the host, and echoes nothing else.
+class FakeConnection implements SshConnection, SshShell {
+  FakeConnection(this._ssh, this._host);
+
+  final FakeSsh _ssh;
+  final String _host;
+  final _done = Completer<void>();
+  final _output = StreamController<String>();
+  String _line = '';
+  (int, int)? size;
+
+  @override
+  String get fingerprint => 'SHA256:test';
+
+  @override
+  bool get firstSeen => true;
+
+  @override
+  Future<void> get done => _done.future;
+
+  @override
+  Stream<String> get output => _output.stream;
+
+  @override
+  Future<SshShell> openShell({required int columns, required int rows}) async {
+    size = (columns, rows);
     return this;
   }
 
+  void show(String text) => _output.add(text);
+
   @override
-  Future<void> run(String command,
-      {required void Function(String) onOutput,
-      required void Function(String) onError}) async {
-    commands.add(command);
-    if (keepRunning) {
-      _running = Completer();
-      return _running.future;
-    }
-    if (command.endsWith('&& pwd')) {
-      onOutput("/srv/it's here");
-    } else {
-      onOutput('some output');
-      onError('some warning');
-    }
+  Future<RemoteFiles> openFiles() async => _ssh.files;
+
+  @override
+  Future<SshResult> run(String command,
+          {String input = '',
+          Duration timeout = const Duration(minutes: 2)}) async =>
+      _ssh.activity.run(command) ?? _ssh.files.run(command, input);
+
+  @override
+  Future<SshProcess> start(String command) async {
+    _ssh.files.commands.add(command);
+    return FakeProcess(_ssh.packExitCode);
   }
 
   @override
+  void write(String input) {
+    _ssh.typed += input;
+    _line += input;
+    if (!_line.contains(RegExp(r'[\r\n]'))) return;
+    if (_line.trim() == 'hostname') show('I am $_host\r\n');
+    _line = '';
+  }
+
+  @override
+  void resize(int columns, int rows) => size = (columns, rows);
+
+  @override
   void close() {
-    closed = true;
-    if (!_done.isCompleted) _done.complete();
+    if (_done.isCompleted) return;
+    _done.complete();
+    _ssh.closed = true;
+    _ssh.openHosts.remove(_host);
   }
 }
 
 late FakeBackend backend;
 late FakeSsh ssh;
+late FakeLocalFiles local;
 
 /// Call from setUp: gives each test empty fakes and storage.
 void resetFakes() {
   backend = FakeBackend();
   ssh = FakeSsh();
+  local = FakeLocalFiles();
   FlutterSecureStorage.setMockInitialValues({});
 }
 
@@ -182,6 +230,7 @@ Future<void> show(WidgetTester tester, Widget screen) async {
         return dio;
       }),
       sshServiceProvider.overrideWithValue(ssh),
+      localFilesProvider.overrideWithValue(local),
     ],
     child: DevOpsManager(home: screen),
   ));

@@ -4,18 +4,20 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-import 'package:aqvionai/core/storage/secure_storage.dart';
-
 /// Keeps the login token in the platform's secure storage.
 ///
 /// If secure storage is unavailable, the token still works until the app closes.
 class SessionStore {
-  SessionStore(this._storage);
+  SessionStore(this._storage, {this.persistent = true});
 
   static const _tokenKey = 'access_token';
   static const _expiresAtKey = 'access_token_expires_at';
 
   final FlutterSecureStorage _storage;
+
+  /// Whether a login survives closing the app.
+  final bool persistent;
+
   final _expired = StreamController<void>.broadcast();
 
   String? _token;
@@ -27,6 +29,7 @@ class SessionStore {
 
   /// Loads a saved token. Returns whether there is one that is still valid.
   Future<bool> restore() async {
+    if (!persistent) return false;
     try {
       final token = await _storage.read(key: _tokenKey);
       final expiresAt =
@@ -47,6 +50,7 @@ class SessionStore {
 
   Future<void> save(String token, Duration lifetime) async {
     _token = token;
+    if (!persistent) return;
     final expiresAt = DateTime.now().add(lifetime).toUtc().toIso8601String();
     try {
       await _storage.write(key: _tokenKey, value: token);
@@ -58,6 +62,7 @@ class SessionStore {
 
   Future<void> clear() async {
     _token = null;
+    if (!persistent) return;
     for (final key in [_tokenKey, _expiresAtKey]) {
       try {
         // The macOS keychain reports an error when deleting a missing item.
@@ -84,7 +89,16 @@ class SessionStore {
 }
 
 final sessionStoreProvider = Provider<SessionStore>((ref) {
-  final store = SessionStore(ref.watch(secureStorageProvider));
+  final store = SessionStore(
+    const FlutterSecureStorage(
+      // The data protection keychain needs an Apple signing team; the login keychain does not.
+      mOptions: MacOsOptions(usesDataProtectionKeychain: false),
+    ),
+    // Without a signing team, macOS sees every rebuild as a different app and
+    // asks for the keychain password again, so development builds don't use it.
+    persistent:
+        !(kDebugMode && defaultTargetPlatform == TargetPlatform.macOS),
+  );
   ref.onDispose(store.dispose);
   return store;
 });

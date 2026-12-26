@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'package:aqvionai/features/activity/view/activity_screen.dart';
+import 'package:aqvionai/features/files/view/file_manager_screen.dart';
 import 'package:aqvionai/features/dashboard/view/dashboard_sidebar.dart';
 import 'package:aqvionai/features/servers/view/server_list_screen.dart';
 import 'package:aqvionai/features/terminal/view/terminal_screen.dart';
@@ -214,15 +216,17 @@ class _DashboardMobileState extends State<DashboardMobile> {
                 ),
 
 
-                const DashboardCard(
+                DashboardCard(
                     Icons.monitor_heart,
-                    "Monitoring"
+                    "Activity",
+                    onTap: () => openActivity(Navigator.of(context))
                 ),
 
 
-                const DashboardCard(
+                DashboardCard(
                     Icons.folder,
-                    "Files"
+                    "Files",
+                    onTap: () => openFileManager(Navigator.of(context))
                 ),
 
 

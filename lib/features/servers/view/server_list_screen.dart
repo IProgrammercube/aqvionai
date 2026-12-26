@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aqvionai/core/network/api_exception.dart';
 import 'package:aqvionai/core/widgets/messages.dart';
+import 'package:aqvionai/features/activity/view/activity_screen.dart';
+import 'package:aqvionai/features/files/view/file_manager_screen.dart';
 import 'package:aqvionai/features/servers/model/saved_server.dart';
 import 'package:aqvionai/features/servers/view/add_server_screen.dart';
 import 'package:aqvionai/features/servers/view/servers_theme.dart';
@@ -28,12 +30,8 @@ class _ServerListScreenState extends ConsumerState<ServerListScreen> {
     if (added == true && mounted) await _viewModel.refresh();
   }
 
-  void _connect(SavedServer server) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => TerminalScreen(server: server)),
-    );
-  }
+  void _open(Widget screen) =>
+      Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
 
   Future<void> _delete(SavedServer server) async {
     final confirmed = await showDialog<bool>(
@@ -118,7 +116,12 @@ class _ServerListScreenState extends ConsumerState<ServerListScreen> {
                 constraints: const BoxConstraints(maxWidth: 900),
                 child: _ServerCard(
                   server: servers[index],
-                  onConnect: () => _connect(servers[index]),
+                  onConnect: () =>
+                      _open(TerminalScreen(server: servers[index])),
+                  onActivity: () =>
+                      _open(ActivityScreen(server: servers[index])),
+                  onFiles: () =>
+                      _open(FileManagerScreen(server: servers[index])),
                   onRemove: () => _delete(servers[index]),
                 ),
               ),
@@ -155,11 +158,15 @@ class _ServerCard extends StatelessWidget {
   const _ServerCard({
     required this.server,
     required this.onConnect,
+    required this.onActivity,
+    required this.onFiles,
     required this.onRemove,
   });
 
   final SavedServer server;
   final VoidCallback onConnect;
+  final VoidCallback onActivity;
+  final VoidCallback onFiles;
   final VoidCallback onRemove;
 
   @override
@@ -231,10 +238,26 @@ class _ServerCard extends StatelessWidget {
                     ),
                   ),
                 const SizedBox(height: 12),
-                FilledButton.icon(
-                  icon: const Icon(Icons.terminal_rounded, size: 18),
-                  label: const Text("Connect"),
-                  onPressed: onConnect,
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    FilledButton.icon(
+                      icon: const Icon(Icons.terminal_rounded, size: 18),
+                      label: const Text("Connect"),
+                      onPressed: onConnect,
+                    ),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.folder_outlined, size: 18),
+                      label: const Text("Files"),
+                      onPressed: onFiles,
+                    ),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.bar_chart_rounded, size: 18),
+                      label: const Text("Activity"),
+                      onPressed: onActivity,
+                    ),
+                  ],
                 ),
               ],
             ),

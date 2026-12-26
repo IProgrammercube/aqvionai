@@ -20,7 +20,7 @@ Aqvion AI ("DevOps Manager") is a Flutter app for managing cloud Linux servers o
 
 - Dart package: `aqvionai`. Dart SDK `^3.12.2`; developed with Flutter 3.44.2.
 - Platform folders: Android, iOS, macOS, Windows, Linux, web.
-- Architecture: feature-wise MVVM (see Architecture below). Packages: `flutter_riverpod` (state and dependencies), `freezed` and `json_serializable` (models and state), `dio` and `retrofit` (backend calls), `flutter_secure_storage` (login token), `dartssh2` (SSH, also provides SFTP), `file_picker` (key files). Exact versions are in `pubspec.lock`.
+- Architecture: feature-wise MVVM (see Architecture below). Packages: `flutter_riverpod` (state and dependencies), `freezed` and `json_serializable` (models and state), `dio` and `retrofit` (backend calls), `flutter_secure_storage` (login token), `shared_preferences` (known server identities), `dartssh2` (SSH and SFTP), `xterm` (terminal screen), `file_picker` (key files, upload, download). Exact versions are in `pubspec.lock`.
 - Backend: a separate Spring Boot project at `/Users/roshansinha/Desktop/Aqvionai-backend` providing login and saved servers. Its context, status and log are in its own `CLAUDE.md`.
 - The app has no local database and no router package; screens use `Navigator.push`.
 
@@ -45,14 +45,16 @@ lib/
   main.dart                 app, Riverpod scope, return to login when the session ends
   core/                     shared by several features
     network/                Dio and backend address, token interceptor, ApiException
-    storage/                secure storage and the login token
-    ssh/                    SSH connection, commands, known server identities, key file picker
+    storage/                login token in secure storage
+    ssh/                    SSH connection, shell, commands, files (SFTP), known server identities, key file picker
     widgets/                shared UI helpers
   features/
     auth/                   login and session
     splash/                 start screen
     dashboard/              dashboard, sidebar, mobile layout
-    servers/                saved servers: list, add, remove
+    servers/                saved servers: list, add, remove; server picker and tabs
+    files/                  file manager and cron jobs
+    activity/               live server activity and processes
     terminal/               SSH terminal
       model/                Freezed data classes
       data/                 Retrofit API and repository
@@ -78,34 +80,36 @@ test/
 
 New feature: create `lib/features/<name>/`, add the layers it needs, then its tests in `test/features/<name>/`.
 
-Flow: Splash -> Login -> Dashboard -> Terminal / Add Server.
+A screen that works on servers uses `ServerTabs` (`servers/view/server_tabs.dart`) for its tabs, `openServerScreen` to ask for the server, `connectToServer` to connect and `ServerConnectingView` until connected. Quote every path or name in a server command with `shellQuote`.
+
+Flow: Splash -> Login -> Dashboard -> Terminal / File Manager / Server Activity / Add Server.
 
 ## Feature status
 
 | Feature | Status | Notes |
 |---|---|---|
 | Splash, responsive dashboard shell | Done | Dashboard shows no live data |
-| App login | Built, awaiting owner confirmation | Token is kept in secure storage, so a valid login (1 hour) survives a restart. Log out is in the sidebar and mobile drawer |
+| App login | Built, awaiting owner confirmation | Token is kept in secure storage, so a valid login (1 hour) survives a restart, except in macOS development builds. Log out is in the sidebar and mobile drawer |
 | Backend | See its own `CLAUDE.md` | Login and saved servers APIs |
-| SSH connection with PEM key | Built, awaiting owner confirmation | Key auth only. Server identity is checked and remembered on each device |
-| Terminal | Partial | Redesigned; connects by hand or from a saved server; Stop button. One `execute()` per command, no PTY: `vim`, `top` and interactive `sudo` will not work |
+| SSH connection with PEM key | Done | Owner confirmed on the AWS server, by hand and with a stored key (2026-12-27). Key auth only. Server identity is checked and remembered on each device |
+| Terminal | Done | Owner confirmed (2026-12-27). Interactive shell with a PTY, so `vi`, `top`, `sudo` and colours work. Tabs, each with its own connection to a saved or hand-entered server |
 | Add Server | Built, awaiting owner confirmation | Saves server and cloud details, plus an optional key file, to the backend, which encrypts the key |
-| Server List | Built, awaiting owner confirmation | List with cloud details and key status, refresh, add, remove, and Connect, which opens the terminal with the stored key. No edit |
-| File Manager, upload, download | Not started | Menu items only |
-| Monitoring / server activity | Not started | Menu items only |
+| Server List | Built, awaiting owner confirmation | List with cloud details and key status, refresh, add, remove, and Connect, Files and Activity, which use the stored key. No edit |
+| File Manager | Built, awaiting owner confirmation | Choose a server, then browse in tabs: folder tree, disk space, view and edit text files (up to 1 MB), new folder, file and script, rename, move, upload, upload and extract a zip, extract, download, folder as zip, delete, and the user's cron jobs. No permissions or search |
+| Server Activity | Built, awaiting owner confirmation | Choose a server, then see it live in tabs: CPU (also per core), memory, swap, disks, network and disk speed, charts of the last 5 minutes, and processes with sort, search, Stop and Force stop. Can be paused; updates every 2, 5 or 10 seconds. Services and logs are not included |
 | Docker, Kubernetes, Logs, Services, Deployments, Users & Roles, SSH Keys, Settings | Not started | Menu items only |
 
-The sidebar and the mobile drawer share one menu, `DashboardMenu`. Items marked "Soon" are not built and show a notice when tapped: when a feature is built, remove its tag and check its description. On mobile, the Servers card and the Servers and Terminal items in the bottom navigation also work; the other cards have no tap handlers.
+The sidebar and the mobile drawer share one menu, `DashboardMenu`. Items marked "Soon" are not built and show a notice when tapped: when a feature is built, remove its tag and check its description. On mobile, the Servers, Activity and Files cards and the Servers and Terminal items in the bottom navigation also work; the other cards have no tap handlers.
 
 ## Roadmap
 
 Requested by the user: file manager, full server activity view, SSH connectivity, file upload and download, and full SSH-like control. The order below is a suggestion.
 
-1. **Shared SSH layer.** `core/ssh/ssh_service.dart` now connects and runs commands outside the widgets. Still needed: one shared connection per server, shell, SFTP, reconnect. Add password login.
+1. **Shared SSH layer.** `core/ssh/ssh_service.dart` provides connections, shells, commands and SFTP. Still needed: one shared connection per server, automatic reconnect. Add password login.
 2. **Saved servers.** Server model, working Add Server and Server List, and Connect from the list are built. Still needed: edit a server.
-3. **File Manager.** `dartssh2` SFTP: browse, upload and download with progress, create folder, rename, delete with confirmation, edit text files, permissions.
-4. **Server activity.** CPU, memory, disk, network, uptime, processes, logged-in users, services and logs, read by running Linux commands over SSH.
-5. **Full terminal.** Interactive PTY shell using `client.shell()` and a terminal emulator widget; multiple sessions.
+3. **File Manager.** Built. Still needed: permissions, search, and changing files that need `sudo`.
+4. **Server activity.** Built: CPU, memory, disk, network, uptime and processes. Still needed: services and logs, and live values on the dashboard.
+5. **Full terminal.** Built: interactive shell and tabs.
 6. **Later.** Docker, Kubernetes, deployments, users and roles.
 
 **Planned by the owner for later (2026-12-26), not started:** edit the Add Server form so that an admin can add a server's PEM key from the original cloud S3 bucket, with the change reflected in the app. Needs admin and user roles and server editing first. Suggested design: store only the bucket and file name, and let the backend read the key with read-only access when connecting, so a key replaced in S3 is used straight away.
@@ -126,12 +130,30 @@ Requested by the user: file manager, full server activity view, SSH connectivity
 **Security**
 - `assets/aws-server.pem` is a private key committed to git (since `29023e9`), present on all remote branches, and bundled into every app build. Replace the key on the server first, then remove the file and purge it from git history. Never read out or copy its contents.
 - The app talks to the backend over plain HTTP by default, and private keys are sent over it when adding or connecting to a server. Use HTTPS before saving keys from another device, such as a phone.
-- Server identities are trusted on first connection, so an attack during the very first connection would not be noticed. If secure storage is unavailable, identities are not remembered.
+- Server identities are trusted on first connection, so an attack during the very first connection would not be noticed. Identities are public and kept in the app's settings, not in secure storage.
 - Connecting to a saved server fetches its private key from the backend. It is held in memory only for connecting; never store or log it.
 
 **Terminal limits**
-- Each command is a separate SSH call without a PTY, so interactive programs do not work, and neither do shell shortcuts (aliases) except `ll`.
-- There is no automatic reconnect. Output keeps the latest 2,000 lines. Stopping a command does not guarantee that the program on the server ends.
+- `xterm` was last released in February 2024. If a Flutter upgrade breaks it, look for a maintained fork.
+- Leaving the terminal screen closes every tab. When the 1-hour login expires, the next backend call, such as opening a new tab, returns to login and also closes them.
+- There is no automatic reconnect. Output keeps the latest 10,000 lines.
+
+**File Manager limits**
+- It works as the signed-in user, without `sudo`, so system folders can usually be viewed but not changed.
+- Rename and move are offered only for what the user created: owned by the signed-in user, outside Linux's own folders, and not a hidden item in the home folder such as `.ssh`. The rule is `canMove` in `files/data/server_files.dart`. Files made with `sudo` belong to root, so they are left out too.
+- Archives (.zip, .tar.gz) are extracted into a new folder, never over existing files. Zip needs `unzip` or `python3` on the server. Zips with a password can't be extracted.
+- Deleting is permanent; there is no trash. System folders and the user's home folder can't be deleted.
+- A folder is downloaded as .zip if the server has `zip`, otherwise as .tar.gz. Phones can download up to 200 MB at a time.
+- Folder sizes are not counted for `/`, or when they take longer than 20 seconds.
+- Cancelling a folder download stops the command on the server only with OpenSSH 7.9 or later; otherwise it ends with the connection.
+- Cron jobs are only those of the signed-in user. Some systems, such as Amazon Linux 2023, have no cron installed.
+
+**Server Activity limits**
+- It reads `/proc`, `df` and `ps` over SSH, so only Linux servers work. Very small systems such as Alpine may show no processes, as their `ps` differs.
+- Only the last 5 minutes are kept, only while the screen is open. There are no alerts.
+- Process CPU is the share of all cores together; `top` shows the share of one core.
+- Stop is offered only for the signed-in user's own processes, without `sudo`, and never for `systemd`, `sshd` and similar. The rule is `canStop` in `activity/data/activity_reader.dart`. When signed in as root, it is offered for all others.
+- Network traffic of containers and disks that are not local are left out.
 
 **Dashboard**
 - Heading text on the dashboard is nearly invisible: the app theme is dark, so its default text is light, but the page and cards behind it are light.
@@ -140,7 +162,7 @@ Requested by the user: file manager, full server activity view, SSH connectivity
 - Web: the SSH code uses `dart:io` files and raw TCP sockets, which browsers do not support. A web version needs a backend or WebSocket proxy.
 - `flutter analyze`: no issues.
 - Web: secure storage there is weaker than on devices (browser storage) and needs HTTPS or `localhost`.
-- macOS: the token uses the login keychain (`usesDataProtectionKeychain: false`), because the project has no Apple signing team set.
+- macOS: the project has no Apple signing team, so every rebuild looks like a new app and the keychain asks for its password again. Development builds therefore keep the login in memory only and ask for login at each start. Release builds use the login keychain (`usesDataProtectionKeychain: false`). With a signing team, set it in Xcode and remove the exception in `session_store.dart`.
 
 ## Agent team
 
@@ -174,6 +196,49 @@ Usual order: architect -> backend -> frontend -> tester -> VAPT -> owner confirm
 ## Change log
 
 Newest first. App only; backend entries are in the backend's `CLAUDE.md`. Older entries name the file paths used at the time.
+
+### 2026-12-27 03:31 IST: Server Activity
+- **Done:** Built live monitoring; features are listed in Feature status. It opens from the menu (formerly "Monitoring"), from an Activity button in Server List and from the mobile dashboard, where the Files card now works too. Nothing is installed on the server. A process is stopped only after confirmation and after checking that it is still the same one. Charts are drawn by the app, without a new package. Asking for a server, connecting and the connecting view are now shared with the File Manager.
+- **Files created:** in `lib/features/activity/`: `model/server_activity.dart`, `data/activity_reader.dart`, `view_model/activity_view_model.dart` and its generated file, and in `view/`: `activity_screen.dart`, `activity_tab.dart`, `activity_cards.dart`, `live_chart.dart`, `process_table.dart`, `activity_theme.dart`; `lib/features/servers/view_model/server_connector.dart`, `lib/features/servers/view/server_connecting_view.dart`; `test/features/activity/activity_test.dart`, `test/support/fake_activity.dart`
+- **Files changed:** `lib/features/dashboard/view/dashboard_sidebar.dart`, `lib/features/dashboard/view/dashboard_mobile.dart`, `lib/features/servers/view/server_list_screen.dart`, `lib/features/servers/view/server_picker_dialog.dart`, `lib/features/files/view/file_manager_screen.dart`, `lib/features/files/view/file_manager_tab.dart`, `lib/features/files/view_model/file_manager_view_model.dart`, `test/support/test_app.dart`, `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** `flutter analyze` has no issues; 66 of 66 tests pass, with sample output in the format of Ubuntu; the server commands run in `dash`, the shell of Ubuntu; screens viewed in a browser with moving sample data at two sizes. **Not verified:** any real Linux server, including AWS; Android and iOS; the macOS app was not rebuilt, as the owner had it open.
+
+### 2026-12-27 03:13 IST: Rename, move and extract in the File Manager
+- **Done:** Files and folders the user created can be renamed and moved to another folder, from a menu in each row. Linux system files, hidden settings in the home folder and other users' files don't offer this. "Upload zip" uploads a zip file and extracts it into a new folder; "Extract here" does the same for an archive already on the server. Nothing existing is replaced. The app points out when a cron job uses the old path.
+- **Files created:** `lib/features/files/view/move_dialog.dart`
+- **Files changed:** in `lib/core/ssh/`: `remote_files.dart`, `sftp_files.dart`, `ssh_service.dart`; in `lib/features/files/`: `data/server_files.dart`, `data/local_files.dart`, `view_model/file_manager_view_model.dart` and its generated file, `view/file_dialogs.dart`, `view/file_manager_tab.dart`, `view/file_table.dart`; `test/features/files/file_manager_test.dart`, `test/support/fake_files.dart`, `test/support/test_app.dart`, `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** `flutter analyze` has no issues; 57 of 57 tests pass; over real SSH to a temporary server on this Mac: rename, move, extracting .zip and .tar.gz, password-protected, damaged and unsafe zips; macOS builds; screens viewed in a browser with sample data. **Not verified:** the AWS server or any Linux server, "Upload zip" with the real file window, Android and iOS.
+
+### 2026-12-27 02:54 IST: File Manager
+- **Done:** Built the File Manager from the owner's design. The menu asks for a server, then opens its files in tabs, like the terminal; Server List has a Files button too. Features are listed in Feature status. Saving a file warns if someone else changed it meanwhile. The tabs, server picker and connection widgets are now shared with the terminal. Files can be saved from the macOS app (new file permission).
+- **Files created:** in `lib/core/`: `ssh/connection_status.dart`, `ssh/remote_files.dart`, `ssh/sftp_files.dart`, `widgets/connection_widgets.dart`; `lib/features/servers/view/server_tabs.dart`; in `lib/features/files/`: `model/cron_job.dart`, `model/file_details.dart`, `data/server_files.dart`, `data/local_files.dart`, `view_model/file_manager_view_model.dart` and its generated file, and in `view/`: `file_manager_screen.dart`, `file_manager_tab.dart`, `folder_tree.dart`, `file_table.dart`, `cron_section.dart`, `file_dialogs.dart`, `text_editor_screen.dart`, `files_theme.dart`; `test/features/files/file_manager_test.dart`, `test/features/files/cron_job_test.dart`, `test/support/fake_files.dart`
+- **Files moved** to `lib/features/servers/view/`: `terminal_tab_bar.dart` as `server_tab_bar.dart`, `new_tab_dialog.dart` as `server_picker_dialog.dart`
+- **Files changed:** `lib/core/ssh/ssh_service.dart`, `lib/features/dashboard/view/dashboard_sidebar.dart`, `lib/features/servers/view/server_list_screen.dart`, `lib/features/servers/view/servers_theme.dart`; in `lib/features/terminal/`: `view/terminal_screen.dart`, `view/terminal_tab_view.dart`, `view/terminal_theme.dart`, `view/terminal_widgets.dart`, `view_model/terminal_view_model.dart` and its generated file; `macos/Runner/DebugProfile.entitlements`, `macos/Runner/Release.entitlements`, `test/support/test_app.dart`, `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** `flutter analyze` has no issues; 52 of 52 tests pass; over real SSH to a temporary server on this Mac: folders, files, scripts, a 20 MB upload and download, zip, delete, missing permissions, unusual names, a connection lost midway, and cron jobs with a stand-in `crontab`; macOS builds; screens viewed in a browser with sample data at two sizes. **Not verified:** the AWS server or any Linux server, the save and upload windows in the macOS app, .tar.gz downloads, Android and iOS.
+
+### 2026-12-27 02:21 IST: No more repeated keychain prompts on macOS
+- **Done:** macOS asked for the keychain password again after every rebuild, because the app is not signed with an Apple certificate. Server identities, which are public, moved from the keychain to the app's settings; each server is therefore treated as new once more. macOS development builds keep the login in memory only, so they ask for login at each start. Release builds are unchanged.
+- **Files created:** `test/core/known_hosts_test.dart`
+- **Files changed:** `lib/core/ssh/known_hosts.dart`, `lib/core/storage/session_store.dart`, `test/core/ssh_key_file_test.dart`, `test/features/auth/auth_test.dart`, `pubspec.yaml`, `pubspec.lock`, `macos/Flutter/GeneratedPluginRegistrant.swift`, `CLAUDE.md`
+- **Files deleted:** `lib/core/storage/secure_storage.dart` (merged back into `session_store.dart`)
+- **Verified:** `flutter analyze` has no issues; 35 of 35 tests pass; the rebuilt macOS app starts without a prompt. The owner confirmed that the terminal works. **Not verified:** logging in and connecting to a server in the rebuilt macOS app.
+
+### 2026-12-27 02:12 IST: Full interactive terminal
+- **Done:** The terminal is now a real interactive shell, so full-screen programs (`vi`, `top`), password prompts, Tab completion, shell history, aliases, colours and Ctrl keys work. Before, each command ran alone without a terminal, which is why `vi` failed. You type in the terminal itself; the separate command box, Stop button and `ll` workaround are gone. Phones get a row with Esc, Tab, Ctrl, arrows and Paste. Copy and paste: Cmd+C and Cmd+V on Apple devices, Ctrl+Shift+C and Ctrl+Shift+V elsewhere. The app asks before closing a connected tab. Added the `xterm` package.
+- **Files created:** none
+- **Files changed:** `lib/core/ssh/ssh_service.dart`; in `lib/features/terminal/`: `view/terminal_screen.dart`, `view/terminal_tab_view.dart`, `view/terminal_widgets.dart`, `view/terminal_theme.dart`, `view_model/terminal_view_model.dart` and its generated file; `test/core/ssh_output_test.dart`, `test/features/terminal/terminal_test.dart`, `test/support/test_app.dart`, `pubspec.yaml`, `pubspec.lock`, `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** over real SSH to a temporary server on this Mac: a file edited and saved in `vi`, `top`, Ctrl+C, a hidden password prompt, resizing, 100,000 lines of output, `exit`; `flutter analyze` has no issues; 33 of 33 tests pass; macOS builds; typing and layout checked in a browser with sample data. **Not verified:** the AWS server, typing in the macOS app itself, `sudo` with a password, Android and iOS.
+
+### 2026-12-27 01:57 IST: Terminal tabs for several servers
+- **Done:** The terminal has tabs, so several servers can be used at the same time. **+** offers the saved servers or entering another one by hand; the same server can be opened twice. Each tab has its own connection, output, folder and history, and keeps running in the background. The app asks before closing a tab with a running command, and before leaving with several servers connected.
+- **Files created:** in `lib/features/terminal/view/`: `terminal_tab_view.dart` (one tab, moved from the screen), `terminal_tab_bar.dart`, `new_tab_dialog.dart`
+- **Files changed:** in `lib/features/terminal/`: `view/terminal_screen.dart`, `view/terminal_theme.dart`, `view/terminal_widgets.dart`, `view_model/terminal_view_model.dart`; `test/features/terminal/terminal_test.dart`, `test/support/test_app.dart`, `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** `flutter analyze` has no issues; 31 of 31 tests pass, including two servers connected at once on wide and phone sizes; tabs viewed in a browser with sample data. The owner's screenshot shows a stored key connecting to the AWS server. **Not verified:** two real servers at once, Android and iOS; the macOS app was not rebuilt, as the owner had it open.
 
 ### 2026-12-27 01:36 IST: Connect from the server list, new terminal design
 - **Done:** Each saved server has a Connect button that opens the terminal and connects with its stored key. The terminal has a new design: connection form with port, status badge, fixed-width output with coloured errors, Stop (or Ctrl+C), copy, clear and disconnect; it follows a dropped connection. A server's identity is remembered on the first connection; if it changes, the connection stops until the user accepts it. Connection problems are explained in plain words. Removed the real server address that was the default host.

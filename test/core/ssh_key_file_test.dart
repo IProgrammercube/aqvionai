@@ -1,13 +1,12 @@
 import 'dart:io';
 
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:aqvionai/core/ssh/known_hosts.dart';
 import 'package:aqvionai/core/ssh/ssh_service.dart';
 
 void main() {
-  const service = SshService(KnownHosts(FlutterSecureStorage()));
+  const service = SshService(KnownHosts());
   late Directory folder;
   setUp(() => folder = Directory.systemTemp.createTempSync('ssh_key_test'));
   tearDown(() => folder.deleteSync(recursive: true));

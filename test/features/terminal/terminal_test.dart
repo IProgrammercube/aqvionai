@@ -1,29 +1,48 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:xterm/xterm.dart';
 
-import 'package:aqvionai/core/ssh/ssh_service.dart';
 import 'package:aqvionai/features/servers/view/server_list_screen.dart';
 import 'package:aqvionai/features/terminal/view/terminal_screen.dart';
-import 'package:aqvionai/features/terminal/view_model/terminal_view_model.dart';
 
 import '../../support/test_app.dart';
 
-final input = find.widgetWithText(TextField, 'Enter command');
 final connect = find.text('Connect');
 
-Future<void> run(WidgetTester tester, String command) async {
-  await tester.enterText(input, command);
-  await tester.testTextInput.receiveAction(TextInputAction.done);
+/// The terminal of the tab on screen.
+Terminal terminal(WidgetTester tester) =>
+    tester.widget<TerminalView>(find.byType(TerminalView)).terminal;
+
+String shown(WidgetTester tester) => terminal(tester).buffer.getText();
+
+/// Types as a keyboard does, into whatever has the focus.
+Future<void> type(WidgetTester tester, String text) async {
+  tester.testTextInput.enterText('  $text');
   await tester.pumpAndSettle();
+}
+
+Future<void> run(WidgetTester tester, String command) async {
+  await type(tester, command);
+  await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+  await tester.pumpAndSettle();
+}
+
+Map<String, dynamic> serverWithKey() =>
+    {...savedServer(), 'sshKeyName': 'aws.pem'};
+
+Future<void> openSavedServer(WidgetTester tester) async {
+  backend.servers.add(serverWithKey());
+  await showSettled(tester, const ServerListScreen());
+  await tapAndSettle(tester, connect);
 }
 
 void main() {
   setUp(resetFakes);
 
   for (final size in [const Size(1200, 800), const Size(360, 740)]) {
-    testWidgets('connects, runs commands and remembers the directory at $size',
+    testWidgets('connects by hand and reports problems at $size',
         (tester) async {
       useScreenSize(tester, size);
       await showSettled(tester, const TerminalScreen());
@@ -38,47 +57,118 @@ void main() {
       ssh.rejectKey = true;
       await tapAndSettle(tester, connect);
       expect(find.text('key rejected'), findsOneWidget);
-      expect(input, findsNothing);
       ssh.rejectKey = false;
       await tapAndSettle(tester, connect);
-      expect(find.text('Connected to ec2-user@192.0.2.1'), findsOneWidget);
-      expect(find.textContaining('SHA256:test'), findsOneWidget);
+      expect(find.text('Connected'), findsOneWidget);
+      expect(find.text('key rejected'), findsNothing);
+      expect(shown(tester), contains('SHA256:test'));
       expect(ssh.usedPort, 2222);
+      // The server is told the size left once the form has gone.
+      expect(ssh.connections.single.size,
+          (terminal(tester).viewWidth, terminal(tester).viewHeight));
 
-      await run(tester, 'ls');
-      expect(find.text('some output'), findsOneWidget);
-      await run(tester, "cd \"/srv/it's here\"");
-      await run(tester, 'cd-tool');
-      expect(ssh.commands, [
-        'cd ~ && ls',
-        "cd ~ && cd \"/srv/it's here\" && pwd",
-        r"cd '/srv/it'\''s here' && cd-tool",
-      ]);
-      expect(tester.widget<TextField>(input).controller!.text, isEmpty);
-
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
-      expect(
-          tester.widget<TextField>(input).controller!.text, startsWith('cd "'));
+      await run(tester, 'hostname');
+      expect(shown(tester), contains('I am 192.0.2.1'));
 
       await tapAndSettle(tester, find.byTooltip('Disconnect'));
-      expect(ssh.closed, isTrue);
       expect(find.text('Offline'), findsOneWidget);
-      expect(input, findsNothing);
+      expect(find.textContaining('Disconnected from'), findsOneWidget);
+      expect(shown(tester), contains('I am 192.0.2.1'), reason: 'kept');
+      await tapAndSettle(tester, connect);
+      await run(tester, 'hostname');
+      expect('I am 192.0.2.1'.allMatches(shown(tester)), hasLength(2));
     });
   }
 
+  testWidgets('keys reach the server as a terminal sends them',
+      (tester) async {
+    await openSavedServer(tester);
+    ssh.typed = '';
+    for (final key in [
+      LogicalKeyboardKey.escape,
+      LogicalKeyboardKey.tab,
+      LogicalKeyboardKey.arrowUp,
+      LogicalKeyboardKey.backspace,
+    ]) {
+      await tester.sendKeyEvent(key);
+    }
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    for (final key in [
+      LogicalKeyboardKey.keyC,
+      LogicalKeyboardKey.keyA,
+      LogicalKeyboardKey.keyV,
+    ]) {
+      await tester.sendKeyEvent(key);
+    }
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    expect(ssh.typed, '\x1b\t\x1b[A\x7f\x03\x01\x16');
+  });
+
+  testWidgets('phones have a row of terminal keys', (tester) async {
+    useScreenSize(tester, const Size(360, 740));
+    await openSavedServer(tester);
+    ssh.typed = '';
+    await tapAndSettle(tester, find.text('Esc'));
+    await tapAndSettle(tester, find.text('Ctrl'));
+    await type(tester, 'c');
+    await type(tester, 'c');
+    expect(ssh.typed, '\x1b\x03c');
+  });
+
+  testWidgets('computers have no key row', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    await openSavedServer(tester);
+    expect(find.text('Connected'), findsOneWidget);
+    expect(find.text('Esc'), findsNothing);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('full-screen programs are left when the connection drops',
+      (tester) async {
+    await openSavedServer(tester);
+    ssh.connections.single.show('before\r\n\x1b[?1049h\x1b[2Jeditor');
+    await tester.pumpAndSettle();
+    expect(terminal(tester).isUsingAltBuffer, isTrue);
+    ssh.connections.single.close();
+    await tester.pumpAndSettle();
+    expect(terminal(tester).isUsingAltBuffer, isFalse);
+    expect(shown(tester), contains('before'));
+  });
+
+  testWidgets('output can be copied and cleared', (tester) async {
+    await openSavedServer(tester);
+    await run(tester, 'hostname');
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = (call.arguments as Map)['text'] as String;
+      }
+      return null;
+    });
+    await tapAndSettle(tester, find.byTooltip('Copy output'));
+    expect(copied, endsWith('I am 192.0.2.1'));
+
+    ssh.typed = '';
+    await tapAndSettle(tester, find.byTooltip('Clear output'));
+    expect(ssh.typed, '\x0c');
+    await tapAndSettle(tester, find.byTooltip('Disconnect'));
+    await tapAndSettle(tester, find.byTooltip('Clear output'));
+    expect(shown(tester).trim(), isEmpty);
+  });
+
   testWidgets('saved server connects from the list with its stored key',
       (tester) async {
-    backend.servers.add(
-        {...savedServer(), 'port': 2200, 'sshKeyName': 'aws.pem'});
+    backend.servers.add({...serverWithKey(), 'port': 2200});
     await showSettled(tester, const ServerListScreen());
     await tapAndSettle(tester, connect);
-    expect(find.text('Connected to ubuntu@192.0.2.1'), findsOneWidget);
+    expect(find.text('Connected'), findsOneWidget);
     expect(ssh.usedKey!.privateKey, 'stored key');
     expect(ssh.usedPort, 2200);
 
     await tapAndSettle(tester, find.byType(BackButton));
+    await tapAndSettle(tester, find.widgetWithText(TextButton, 'Disconnect'));
+    expect(find.byType(TerminalScreen), findsNothing);
     expect(ssh.closed, isTrue);
   });
 
@@ -86,7 +176,6 @@ void main() {
     backend.servers.add(savedServer());
     await showSettled(tester, const ServerListScreen());
     await tapAndSettle(tester, connect);
-    expect(find.text('Choose key'), findsOneWidget);
     expect(ssh.usedKey, isNull);
     await tapAndSettle(tester, find.text('Choose key'));
     await tapAndSettle(tester, connect);
@@ -95,44 +184,80 @@ void main() {
 
   testWidgets('changed server identity needs the user to accept it',
       (tester) async {
-    backend.servers.add({...savedServer(), 'sshKeyName': 'aws.pem'});
     ssh.changedFingerprint = 'SHA256:new';
-    await showSettled(tester, const ServerListScreen());
-    await tapAndSettle(tester, connect);
+    await openSavedServer(tester);
     expect(find.text('Server identity changed'), findsOneWidget);
     await tapAndSettle(tester, find.text('Cancel'));
     expect(ssh.usedKey, isNull);
 
     await tapAndSettle(tester, connect);
     await tapAndSettle(tester, find.text('Trust and connect'));
-    expect(find.text('Connected to ubuntu@192.0.2.1'), findsOneWidget);
+    expect(find.text('Connected'), findsOneWidget);
   });
 
-  testWidgets('a running command can be stopped', (tester) async {
-    backend.servers.add({...savedServer(), 'sshKeyName': 'aws.pem'});
-    await showSettled(tester, const ServerListScreen());
-    await tapAndSettle(tester, connect);
-    ssh.keepRunning = true;
-    await tester.enterText(input, 'tail -f log');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
-    await tester.pump();
-    await tester.tap(find.byTooltip('Stop command (Ctrl+C)'));
-    await tester.pumpAndSettle();
-    expect(find.byTooltip('Run command'), findsOneWidget);
-  });
+  for (final size in [const Size(1200, 800), const Size(360, 740)]) {
+    testWidgets('two servers stay connected in separate tabs at $size',
+        (tester) async {
+      useScreenSize(tester, size);
+      backend.servers.addAll([
+        serverWithKey(),
+        {...serverWithKey(), 'id': 2, 'name': 'Second', 'host': '192.0.2.2'},
+      ]);
+      await showSettled(tester, const ServerListScreen());
+      await tapAndSettle(tester, connect.first);
+      await run(tester, 'hostname');
 
-  test('ll runs as ls -l, but only as a whole command', () async {
-    final container = ProviderContainer(
-        overrides: [sshServiceProvider.overrideWithValue(ssh)]);
-    addTearDown(container.dispose);
-    container.listen(terminalViewModelProvider, (_, _) {});
-    final terminal = container.read(terminalViewModelProvider.notifier);
-    await terminal.pickKeyFile();
-    await terminal.connect(host: '192.0.2.1', port: 22, username: 'ubuntu');
-    for (final command in ['ll', 'll /var', 'llama']) {
-      await terminal.execute(command);
-    }
-    expect(ssh.commands,
-        ['cd ~ && ls -l', 'cd ~ && ls -l /var', 'cd ~ && llama']);
+      await tapAndSettle(tester, find.byTooltip('New tab'));
+      await tapAndSettle(tester, find.text('Second'));
+      expect(ssh.openHosts, ['192.0.2.1', '192.0.2.2']);
+      await run(tester, 'hostname');
+      expect(shown(tester), contains('I am 192.0.2.2'));
+      expect(shown(tester), isNot(contains('I am 192.0.2.1')));
+
+      // Typing goes to the tab on screen, without another click.
+      ssh.connections.first.show('while hidden\r\n');
+      await tester.ensureVisible(find.text('Café'));
+      await tapAndSettle(tester, find.text('Café'));
+      expect(shown(tester), contains('while hidden'));
+      await run(tester, 'hostname');
+      expect('I am 192.0.2.1'.allMatches(shown(tester)), hasLength(2));
+
+      await tapAndSettle(tester, find.byType(BackButton));
+      expect(find.textContaining('all 2 servers'), findsOneWidget);
+      await tapAndSettle(tester, find.text('Cancel'));
+      expect(ssh.openHosts, hasLength(2));
+
+      final disconnect = find.widgetWithText(TextButton, 'Disconnect');
+      await tapAndSettle(tester, find.byTooltip('Close tab').first);
+      await tapAndSettle(tester, disconnect);
+      expect(ssh.openHosts, ['192.0.2.2']);
+      expect(shown(tester), contains('I am 192.0.2.2'));
+      await tapAndSettle(tester, find.byTooltip('Close tab'));
+      await tapAndSettle(tester, disconnect);
+      expect(ssh.openHosts, isEmpty);
+      expect(find.byType(TerminalScreen), findsNothing);
+    });
+  }
+
+  testWidgets('new tab can use the same server again or details by hand',
+      (tester) async {
+    await openSavedServer(tester);
+    await tapAndSettle(tester, find.byTooltip('New tab'));
+    await tapAndSettle(tester, find.text('Café').last);
+    expect(find.text('Café (2)'), findsOneWidget);
+
+    await tapAndSettle(tester, find.byTooltip('Close tab').first);
+    await tapAndSettle(tester, find.widgetWithText(TextButton, 'Disconnect'));
+    await tapAndSettle(tester, find.byTooltip('New tab'));
+    await tapAndSettle(tester, find.text('Café').last);
+    expect(find.text('Café'), findsOneWidget, reason: 'names stay unique');
+    expect(find.text('Café (2)'), findsOneWidget);
+
+    backend.offline = true;
+    await tapAndSettle(tester, find.byTooltip('New tab'));
+    await tapAndSettle(tester, find.text('Another server'));
+    expect(find.text('New connection'), findsOneWidget);
+    expect(field('Host / IP address'), findsOneWidget);
+    expect(ssh.openHosts, hasLength(2));
   });
 }

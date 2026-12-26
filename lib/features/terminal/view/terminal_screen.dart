@@ -2,239 +2,78 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:aqvionai/core/ssh/connection_status.dart';
 import 'package:aqvionai/features/servers/model/saved_server.dart';
+import 'package:aqvionai/features/servers/view/server_tabs.dart';
+import 'package:aqvionai/features/terminal/view/terminal_tab_view.dart';
 import 'package:aqvionai/features/terminal/view/terminal_theme.dart';
-import 'package:aqvionai/features/terminal/view/terminal_widgets.dart';
 import 'package:aqvionai/features/terminal/view_model/terminal_view_model.dart';
 
-class TerminalScreen extends ConsumerStatefulWidget {
+/// Terminals in tabs, so several servers can be used at the same time.
+class TerminalScreen extends StatelessWidget {
   const TerminalScreen({super.key, this.server});
 
-  /// A saved server to connect to. Without one, the user enters the details.
+  /// A saved server to connect to in the first tab. Without one, the user
+  /// enters the details.
   final SavedServer? server;
 
   @override
-  ConsumerState<TerminalScreen> createState() => _TerminalScreenState();
+  Widget build(BuildContext context) {
+    return ServerTabs(
+      title: 'Terminal',
+      theme: terminalTheme,
+      server: server,
+      allowManual: true,
+      connectionOf: (id) => terminalViewModelProvider(id)
+          .select((s) => (status: s.status, login: s.login)),
+      actions: (_, id) => [_TerminalActions(tabId: id)],
+      content: (tab, isActive) => TerminalTabView(
+          tabId: tab.id, isActive: isActive, server: tab.server),
+    );
+  }
 }
 
-class _TerminalScreenState extends ConsumerState<TerminalScreen> {
-  late final _host = TextEditingController(text: widget.server?.host);
-  late final _port =
-      TextEditingController(text: '${widget.server?.port ?? 22}');
-  late final _username =
-      TextEditingController(text: widget.server?.username ?? 'ec2-user');
-  final _form = GlobalKey<FormState>();
-  final _command = TextEditingController();
-  final _commandFocus = FocusNode();
-  final _scroll = ScrollController();
+class _TerminalActions extends ConsumerWidget {
+  const _TerminalActions({required this.tabId});
 
-  final List<String> _history = [];
-  int _historyIndex = 0;
+  final int tabId;
 
-  TerminalViewModel get _viewModel =>
-      ref.read(terminalViewModelProvider.notifier);
-
-  @override
-  void initState() {
-    super.initState();
-    final server = widget.server;
-    if (server == null) return;
-    // Providers can't be changed while the screen is being built.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _viewModel.useSavedServer(server);
-      if (server.sshKeyName != null) _connect();
-    });
-  }
-
-  @override
-  void dispose() {
-    for (final controller in [_host, _port, _username, _command]) {
-      controller.dispose();
-    }
-    _commandFocus.dispose();
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  void _connect({String? trustedFingerprint}) {
-    if (!(_form.currentState?.validate() ?? false)) return;
-    _viewModel.connect(
-      host: _host.text.trim(),
-      port: int.parse(_port.text.trim()),
-      username: _username.text.trim(),
-      trustedFingerprint: trustedFingerprint,
-    );
-  }
-
-  Future<void> _askAboutChangedIdentity(String fingerprint) async {
-    final trusted = await showDialog<bool>(
-      context: context,
-      builder: (context) => ChangedIdentityDialog(
-          host: _host.text.trim(), fingerprint: fingerprint),
-    );
-    if (trusted == true && mounted) _connect(trustedFingerprint: fingerprint);
-  }
-
-  void _submit(String input) {
-    final command = input.trim();
-    _commandFocus.requestFocus();
-    if (command.isEmpty || ref.read(terminalViewModelProvider).isRunning) {
-      return;
-    }
-    _history.add(command);
-    _historyIndex = _history.length;
-    _command.clear();
-    if (_scroll.hasClients) _scroll.jumpTo(0);
-    _viewModel.execute(command);
-  }
-
-  /// Up and down arrows step through earlier commands; Ctrl+C stops one.
-  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
-    if (event is KeyUpEvent) return KeyEventResult.ignored;
-    final key = event.logicalKey;
-    if (key == LogicalKeyboardKey.arrowUp) {
-      if (_historyIndex > 0) _showHistory(_historyIndex - 1);
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.arrowDown) {
-      if (_historyIndex < _history.length) _showHistory(_historyIndex + 1);
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.keyC &&
-        HardwareKeyboard.instance.isControlPressed &&
-        ref.read(terminalViewModelProvider).isRunning) {
-      _viewModel.stop();
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
-  }
-
-  void _showHistory(int index) {
-    _historyIndex = index;
-    final text = index < _history.length ? _history[index] : '';
-    _command.value = TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: text.length),
-    );
-  }
-
-  Future<void> _copyOutput(List<TerminalLine> lines) async {
-    await Clipboard.setData(ClipboardData(
-        text: lines
-            .map((line) => line.kind == TerminalLineKind.command
-                ? '\$ ${line.text}'
-                : line.text)
-            .join('\n')));
-    if (!mounted) return;
+  Future<void> _copyOutput(
+      BuildContext context, TerminalViewModel viewModel) async {
+    await Clipboard.setData(ClipboardData(text: viewModel.outputText));
+    if (!context.mounted) return;
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text('Output copied')));
   }
 
   @override
-  Widget build(BuildContext context) {
-    final state = ref.watch(terminalViewModelProvider);
-    ref.listen(terminalViewModelProvider.select((s) => s.changedFingerprint),
-        (_, fingerprint) {
-      if (fingerprint != null) _askAboutChangedIdentity(fingerprint);
-    });
-    ref.listen(terminalViewModelProvider.select((s) => s.status), (_, status) {
-      if (status != TerminalStatus.connected) return;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _commandFocus.requestFocus();
-      });
-    });
-    final connected = state.status == TerminalStatus.connected;
-
-    return Theme(
-      data: terminalTheme,
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(widget.server?.name ?? 'Terminal'),
-          actions: [
-            TerminalStatusBadge(status: state.status),
-            IconButton(
-              icon: const Icon(Icons.copy_rounded, size: 20),
-              tooltip: 'Copy output',
-              onPressed:
-                  state.lines.isEmpty ? null : () => _copyOutput(state.lines),
-            ),
-            IconButton(
-              icon: const Icon(Icons.cleaning_services_outlined, size: 20),
-              tooltip: 'Clear output',
-              onPressed: state.lines.isEmpty ? null : _viewModel.clear,
-            ),
-            if (connected)
-              IconButton(
-                icon: const Icon(Icons.power_settings_new_rounded,
-                    color: terminalRed),
-                tooltip: 'Disconnect',
-                onPressed: _viewModel.disconnect,
-              ),
-            const SizedBox(width: 8),
-          ],
+  Widget build(BuildContext context, WidgetRef ref) {
+    final provider = terminalViewModelProvider(tabId);
+    final state = ref.watch(provider);
+    final viewModel = ref.read(provider.notifier);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          icon: const Icon(Icons.copy_rounded, size: 20),
+          tooltip: 'Copy output',
+          onPressed: state.login.isEmpty
+              ? null
+              : () => _copyOutput(context, viewModel),
         ),
-        body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              spacing: 12,
-              children: [
-                if (!connected)
-                  Form(
-                    key: _form,
-                    child: ConnectionCard(
-                      host: _host,
-                      port: _port,
-                      username: _username,
-                      keyName: state.keyName,
-                      isConnecting: state.status == TerminalStatus.connecting,
-                      onPickKey: _viewModel.pickKeyFile,
-                      onConnect: _connect,
-                    ),
-                  ),
-                Expanded(child: _panel(state, connected)),
-              ],
-            ),
-          ),
+        IconButton(
+          icon: const Icon(Icons.cleaning_services_outlined, size: 20),
+          tooltip: 'Clear output',
+          onPressed: state.login.isEmpty ? null : viewModel.clear,
         ),
-      ),
-    );
-  }
-
-  Widget _panel(TerminalState state, bool connected) {
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: terminalPanel,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: terminalLine),
-      ),
-      child: Column(
-        children: [
-          Expanded(
-            child: state.lines.isEmpty
-                ? TerminalEmptyMessage(connected: connected)
-                : TerminalOutput(lines: state.lines, controller: _scroll),
+        if (state.status == ConnectionStatus.connected)
+          IconButton(
+            icon: const Icon(Icons.power_settings_new_rounded,
+                color: terminalRed),
+            tooltip: 'Disconnect',
+            onPressed: viewModel.disconnect,
           ),
-          if (state.isRunning) const LinearProgressIndicator(minHeight: 2),
-          if (connected)
-            Focus(
-              canRequestFocus: false,
-              skipTraversal: true,
-              onKeyEvent: _handleKey,
-              child: CommandBar(
-                controller: _command,
-                focusNode: _commandFocus,
-                login: state.login,
-                directory: state.directory,
-                isRunning: state.isRunning,
-                onSubmit: _submit,
-                onStop: _viewModel.stop,
-              ),
-            ),
-        ],
-      ),
+      ],
     );
   }
 }

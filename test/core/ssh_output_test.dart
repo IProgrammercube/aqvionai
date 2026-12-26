@@ -12,6 +12,6 @@ void main() {
     final split = bytes.indexOf(0xC3) + 1;
     final Stream<Uint8List> output = Stream.fromIterable(
         [bytes.sublist(0, split), bytes.sublist(split)]);
-    expect(await sshLines(output).toList(), ['first', 'café', 'last']);
+    expect(await sshText(output).join(), 'first\ncafé\nlast');
   });
 }
