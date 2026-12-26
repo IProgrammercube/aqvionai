@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
-import '../terminal_screen.dart';
-import 'add_server_screen.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class DashboardSidebar extends StatelessWidget {
+import 'package:aqvionai/features/auth/view_model/session_view_model.dart';
+import 'package:aqvionai/features/servers/view/add_server_screen.dart';
+import 'package:aqvionai/features/servers/view/server_list_screen.dart';
+import 'package:aqvionai/features/terminal/view/terminal_screen.dart';
+
+class DashboardSidebar extends ConsumerWidget {
   const DashboardSidebar({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Container(
       width: 260,
       color: const Color(0xFF1F2937),
@@ -82,7 +86,12 @@ class DashboardSidebar extends StatelessWidget {
                           _serverSubItem(
                             icon: Icons.cloud,
                             title: "Server List",
-                            onTap: () {},
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(builder: (_) => const ServerListScreen()),
+                              );
+                            },
                           ),
                           _serverSubItem(
                             icon: Icons.cloud,
@@ -118,6 +127,11 @@ class DashboardSidebar extends StatelessWidget {
                   const Divider(color: Colors.white24),
 
                   MenuItem(icon: Icons.settings, title: "Settings", onTap: () {}),
+                  MenuItem(
+                    icon: Icons.logout,
+                    title: "Log out",
+                    onTap: () => ref.read(sessionProvider.notifier).logout(),
+                  ),
                   const SizedBox(height: 20),
                 ],
               ),

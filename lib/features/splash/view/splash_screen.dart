@@ -1,17 +1,19 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'ServerLoginScreen.dart';
+import 'package:aqvionai/features/auth/view/server_login_screen.dart';
+import 'package:aqvionai/features/auth/view_model/session_view_model.dart';
+import 'package:aqvionai/features/dashboard/view/dashboard_screen.dart';
 
-class SplashScreen extends StatefulWidget {
+class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
 
   @override
-  State<SplashScreen> createState() => _SplashScreenState();
+  ConsumerState<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen>
+class _SplashScreenState extends ConsumerState<SplashScreen>
     with SingleTickerProviderStateMixin {
   late AnimationController controller;
   late Animation<double> opacity;
@@ -53,18 +55,23 @@ class _SplashScreenState extends State<SplashScreen>
 
     controller.forward();
 
-    // Navigate after 3 seconds
+    _openFirstScreen();
+  }
 
-    Timer(const Duration(seconds: 3), () {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          //builder: (_) => const ServerListScreen(),
-          builder: (_) => const ServerLoginScreen(),
-        ),
-      );
-    });
-
+  /// After 3 seconds, opens the dashboard if a saved login is still valid.
+  Future<void> _openFirstScreen() async {
+    final session = ref.read(sessionProvider.future);
+    await Future<void>.delayed(const Duration(seconds: 3));
+    final status = await session;
+    if (!mounted) return;
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (_) => status == SessionStatus.signedIn
+            ? const DashboardScreen()
+            : const ServerLoginScreen(),
+      ),
+    );
   }
 
   @override

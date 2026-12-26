@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
-import 'dashboard_sidebar.dart';
+import 'package:aqvionai/features/dashboard/view/dashboard_sidebar.dart';
+
 // import 'dashboard_header.dart';
 
 class DashboardWeb extends StatelessWidget {

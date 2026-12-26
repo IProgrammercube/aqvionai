@@ -1,0 +1,91 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+/// Keeps the login token in the platform's secure storage.
+///
+/// If secure storage is unavailable, the token still works until the app closes.
+class SessionStore {
+  SessionStore(this._storage);
+
+  static const _tokenKey = 'access_token';
+  static const _expiresAtKey = 'access_token_expires_at';
+
+  final FlutterSecureStorage _storage;
+  final _expired = StreamController<void>.broadcast();
+
+  String? _token;
+
+  String? get token => _token;
+
+  /// Fires when the backend rejects the current token.
+  Stream<void> get onExpired => _expired.stream;
+
+  /// Loads a saved token. Returns whether there is one that is still valid.
+  Future<bool> restore() async {
+    try {
+      final token = await _storage.read(key: _tokenKey);
+      final expiresAt =
+          DateTime.tryParse(await _storage.read(key: _expiresAtKey) ?? '');
+      if (token != null &&
+          expiresAt != null &&
+          expiresAt.isAfter(DateTime.now())) {
+        _token = token;
+        return true;
+      }
+    } catch (e) {
+      _reportStorageFailure(e);
+      return false;
+    }
+    await clear();
+    return false;
+  }
+
+  Future<void> save(String token, Duration lifetime) async {
+    _token = token;
+    final expiresAt = DateTime.now().add(lifetime).toUtc().toIso8601String();
+    try {
+      await _storage.write(key: _tokenKey, value: token);
+      await _storage.write(key: _expiresAtKey, value: expiresAt);
+    } catch (e) {
+      _reportStorageFailure(e);
+    }
+  }
+
+  Future<void> clear() async {
+    _token = null;
+    for (final key in [_tokenKey, _expiresAtKey]) {
+      try {
+        // The macOS keychain reports an error when deleting a missing item.
+        if (await _storage.read(key: key) != null) {
+          await _storage.delete(key: key);
+        }
+      } catch (e) {
+        _reportStorageFailure(e);
+      }
+    }
+  }
+
+  /// Ends the session if [rejectedToken] is still the one in use.
+  Future<void> expire(String rejectedToken) async {
+    if (rejectedToken != _token) return;
+    await clear();
+    _expired.add(null);
+  }
+
+  void dispose() => _expired.close();
+
+  static void _reportStorageFailure(Object error) =>
+      debugPrint('Secure storage is unavailable: ${error.runtimeType}');
+}
+
+final sessionStoreProvider = Provider<SessionStore>((ref) {
+  final store = SessionStore(const FlutterSecureStorage(
+    // The data protection keychain needs an Apple signing team; the login keychain does not.
+    mOptions: MacOsOptions(usesDataProtectionKeychain: false),
+  ));
+  ref.onDispose(store.dispose);
+  return store;
+});

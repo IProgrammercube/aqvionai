@@ -1,69 +1,48 @@
-import 'dart:convert';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'Dashboard/dashboard_screen.dart';
+import 'package:aqvionai/core/widgets/messages.dart';
+import 'package:aqvionai/features/auth/view_model/login_view_model.dart';
+import 'package:aqvionai/features/dashboard/view/dashboard_screen.dart';
 
-class ServerLoginScreen extends StatefulWidget {
+class ServerLoginScreen extends ConsumerStatefulWidget {
   const ServerLoginScreen({super.key});
 
   @override
-  State<ServerLoginScreen> createState() => _ServerLoginScreenState();
+  ConsumerState<ServerLoginScreen> createState() => _ServerLoginScreenState();
 }
 
-class _ServerLoginScreenState extends State<ServerLoginScreen> {
+class _ServerLoginScreenState extends ConsumerState<ServerLoginScreen> {
   final TextEditingController usernameController = TextEditingController();
   final TextEditingController passwordController = TextEditingController();
 
   bool obscurePassword = true;
 
-  void login() {
-    const String validUsername = "Admin@123";
-    const String validPassword = "123";
-
-    if (usernameController.text.trim() != validUsername ||
-        passwordController.text != validPassword) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Wrong Username or Password"),
-          backgroundColor: Colors.red,
-        ),
-      );
-      return;
-    }
-
-    final Map<String, dynamic> loginData = {
-      "username": usernameController.text.trim(),
-      "password": passwordController.text,
-      "loginTime": DateTime.now().toIso8601String(),
-      "platform": kIsWeb ? "Web" : "Mobile",
-      "status": "SUCCESS"
-    };
-
-    debugPrint("====================================");
-    debugPrint(jsonEncode(loginData));
-    debugPrint("====================================");
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text("Login Successful"),
-        backgroundColor: Colors.green,
-      ),
+  Future<void> login() async {
+    final loggedIn = await ref
+        .read(loginViewModelProvider.notifier)
+        .login(usernameController.text, passwordController.text);
+    if (!loggedIn || !mounted) return;
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (_) => const DashboardScreen()),
     );
+  }
 
-    Future.delayed(const Duration(seconds: 1), () {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (_) => const DashboardScreen(),
-        ),
-      );
-    });
+  @override
+  void dispose() {
+    usernameController.dispose();
+    passwordController.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(loginViewModelProvider.select((state) => state.error),
+        (_, error) {
+      if (error != null) showErrorMessage(context, error);
+    });
     final bool isWeb = MediaQuery.of(context).size.width >= 900;
 
     return Scaffold(
@@ -146,6 +125,7 @@ class _ServerLoginScreenState extends State<ServerLoginScreen> {
   }
 
   Widget loginCard() {
+    final isLoading = ref.watch(loginViewModelProvider).isLoading;
     return Center(
       child: Card(
         elevation: 8,
@@ -188,7 +168,6 @@ class _ServerLoginScreenState extends State<ServerLoginScreen> {
                 controller: usernameController,
                 decoration: InputDecoration(
                   labelText: "Username",
-                  hintText: "Admin@123",
                   prefixIcon: const Icon(Icons.person),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
@@ -201,9 +180,9 @@ class _ServerLoginScreenState extends State<ServerLoginScreen> {
               TextField(
                 controller: passwordController,
                 obscureText: obscurePassword,
+                onSubmitted: (_) => login(),
                 decoration: InputDecoration(
                   labelText: "Password",
-                  hintText: "123",
                   prefixIcon: const Icon(Icons.lock),
                   suffixIcon: IconButton(
                     icon: Icon(
@@ -229,7 +208,7 @@ class _ServerLoginScreenState extends State<ServerLoginScreen> {
                 width: double.infinity,
                 height: 50,
                 child: ElevatedButton(
-                  onPressed: login,
+                  onPressed: isLoading ? null : login,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xff6C5CE7),
                     foregroundColor: Colors.white,
@@ -237,12 +216,18 @@ class _ServerLoginScreenState extends State<ServerLoginScreen> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  child: const Text(
-                    "LOGIN",
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
+                  child: isLoading
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text(
+                          "LOGIN",
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                 ),
               ),
 

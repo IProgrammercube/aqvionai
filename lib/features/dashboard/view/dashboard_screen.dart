@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import 'dashboard_mobile.dart';
-import 'dashboard_web.dart';
+import 'package:aqvionai/features/dashboard/view/dashboard_mobile.dart';
+import 'package:aqvionai/features/dashboard/view/dashboard_web.dart';
 
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({super.key});
