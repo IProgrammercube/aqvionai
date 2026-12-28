@@ -45,7 +45,7 @@ lib/
   main.dart                 app, Riverpod scope, return to login when the session ends
   core/                     shared by several features
     network/                Dio and backend address, token interceptor, ApiException
-    storage/                login token in secure storage
+    storage/                login token in secure storage, files on the user's device
     ssh/                    SSH connection, shell, commands, files (SFTP), known server identities, key file picker
     widgets/                shared UI helpers
   features/
@@ -55,7 +55,9 @@ lib/
     servers/                saved servers: list, add, remove; server picker and tabs
     files/                  file manager and cron jobs
     activity/               live server activity and processes
+    services/               services and logs of a server
     terminal/               SSH terminal
+    workspace/              keeps the server screens open and switches between them
       model/                Freezed data classes
       data/                 Retrofit API and repository
       view_model/           Riverpod view models with Freezed state
@@ -80,9 +82,11 @@ test/
 
 New feature: create `lib/features/<name>/`, add the layers it needs, then its tests in `test/features/<name>/`.
 
-A screen that works on servers uses `ServerTabs` (`servers/view/server_tabs.dart`) for its tabs, `openServerScreen` to ask for the server, `connectToServer` to connect and `ServerConnectingView` until connected. Quote every path or name in a server command with `shellQuote`.
+A screen that works on servers uses `ServerTabs` (`servers/view/server_tabs.dart`) for its tabs, `connectToServer` to connect and `ServerConnectingView` until connected. Quote every path or name in a server command with `shellQuote`.
 
-Flow: Splash -> Login -> Dashboard -> Terminal / File Manager / Server Activity / Add Server.
+Server screens are not pushed on the app's navigator. Add the screen to `WorkKind`, `WorkspaceHost` and `WorkspaceBar`, and open it with `openWindow`, or with `workspaceProvider` when the server is known. Each has its own navigator and stays alive while hidden, until its last tab is closed.
+
+Flow: Splash -> Login -> Dashboard -> Terminal / File Manager / Server Activity / Services & Logs / Add Server.
 
 ## Feature status
 
@@ -94,12 +98,14 @@ Flow: Splash -> Login -> Dashboard -> Terminal / File Manager / Server Activity 
 | SSH connection with PEM key | Done | Owner confirmed on the AWS server, by hand and with a stored key (2026-12-27). Key auth only. Server identity is checked and remembered on each device |
 | Terminal | Done | Owner confirmed (2026-12-27). Interactive shell with a PTY, so `vi`, `top`, `sudo` and colours work. Tabs, each with its own connection to a saved or hand-entered server |
 | Add Server | Built, awaiting owner confirmation | Saves server and cloud details, plus an optional key file, to the backend, which encrypts the key |
-| Server List | Built, awaiting owner confirmation | Cards, up to three in a row, with server, cloud and key details; refresh, add, remove, and Connect, Files and Activity, which use the stored key. No edit |
+| Server List | Built, awaiting owner confirmation | Cards, up to three in a row, with server, cloud and key details; refresh, add, remove, and Connect, Files, Activity and Services & Logs, which use the stored key. No edit |
 | File Manager | Built, awaiting owner confirmation | Choose a server, then browse in tabs: folder tree, disk space, view and edit text files (up to 1 MB), new folder, file and script, rename, move, upload, upload and extract a zip, extract, download, folder as zip, delete, and the user's cron jobs. No permissions or search |
-| Server Activity | Built, awaiting owner confirmation | Choose a server, then see it live in tabs: CPU (also per core), memory, swap, disks, network and disk speed, charts of the last 5 minutes, and processes with sort, search, Stop and Force stop. Can be paused; updates every 2, 5 or 10 seconds. Services and logs are not included |
-| Docker, Kubernetes, Logs, Services, Deployments, Users & Roles, SSH Keys, Settings | Not started | Menu items only |
+| Server Activity | Built, awaiting owner confirmation | Choose a server, then see it live in tabs: CPU (also per core), memory, swap, disks, network and disk speed, charts of the last 5 minutes, and processes with sort, search, Stop and Force stop. Can be paused; updates every 2, 5 or 10 seconds. |
+| Services & Logs | Done | Owner confirmed on the AWS server, which runs Red Hat Enterprise Linux 9 (2026-12-29). Choose a server, then see its services in tabs, failed ones first, updated every 5 seconds: filter, search, start, stop and restart. Live log of each service or the whole server, with search, errors only, copy and download, and the own log files of nginx, Apache, MySQL, MariaDB and Redis |
+| Switching between server screens | Done | Owner confirmed (2026-12-29). Terminal, File Manager, Server Activity and Services & Logs stay open and connected while the user does something else. A bar at the bottom switches between them and Home. Back keeps a screen open; closing its last tab closes it. Logging out asks first |
+| Docker, Kubernetes, Deployments, Users & Roles, SSH Keys, Settings | Not started | Menu items only |
 
-The sidebar and the mobile drawer share one menu, `DashboardMenu`. Items marked "Soon" are not built and show a notice when tapped: when a feature is built, remove its tag and check its description. On mobile, the Servers, Activity and Files cards and the Servers and Terminal items in the bottom navigation also work; the other cards have no tap handlers.
+The sidebar and the mobile drawer share one menu, `DashboardMenu`. Items marked "Soon" are not built and show a notice when tapped: when a feature is built, remove its tag and check its description. On mobile, the Servers, Activity, Files, Logs and Services cards and the Servers and Terminal items in the bottom navigation also work; the other cards have no tap handlers.
 
 ## Roadmap
 
@@ -108,7 +114,7 @@ Requested by the user: file manager, full server activity view, SSH connectivity
 1. **Shared SSH layer.** `core/ssh/ssh_service.dart` provides connections, shells, commands and SFTP. Still needed: one shared connection per server, automatic reconnect. Add password login.
 2. **Saved servers.** Server model, working Add Server and Server List, and Connect from the list are built. Still needed: edit a server.
 3. **File Manager.** Built. Still needed: permissions, search, and changing files that need `sudo`.
-4. **Server activity.** Built: CPU, memory, disk, network, uptime and processes. Still needed: services and logs, and live values on the dashboard.
+4. **Server activity.** Built: CPU, memory, disk, network, uptime, processes, services and logs. Still needed: live values on the dashboard.
 5. **Full terminal.** Built: interactive shell and tabs.
 6. **Later.** Docker, Kubernetes, deployments, users and roles.
 
@@ -128,15 +134,17 @@ Requested by the user: file manager, full server activity view, SSH connectivity
 ## Known issues
 
 **Security**
-- `assets/aws-server.pem` is a private key committed to git (since `29023e9`), present on all remote branches, and bundled into every app build. Replace the key on the server first, then remove the file and purge it from git history. Never read out or copy its contents.
+- `assets/aws-server.pem` is a private key committed to git (since `29023e9`), present on all remote branches, and bundled into every app build. Replace the key on the server first, then remove the file and purge it from git history. Never read out or copy its contents. `.gitignore` has no rule for `.pem` or `.env` files yet.
 - The app talks to the backend over plain HTTP by default, and private keys are sent over it when adding or connecting to a server. Use HTTPS before saving keys from another device, such as a phone.
 - Server identities are trusted on first connection, so an attack during the very first connection would not be noticed. Identities are public and kept in the app's settings, not in secure storage.
 - Connecting to a saved server fetches its private key from the backend. It is held in memory only for connecting; never store or log it.
 
 **Terminal limits**
 - `xterm` was last released in February 2024. If a Flutter upgrade breaks it, look for a maintained fork.
-- Leaving the terminal screen closes every tab. When the 1-hour login expires, the next backend call, such as opening a new tab, returns to login and also closes them.
+- When the 1-hour login expires, the next backend call, such as opening Server List or a new tab, returns to login and closes every open terminal and server screen.
+- Terminals end when the app is closed. On phones, the system may also end them while another app is in front.
 - There is no automatic reconnect. Output keeps the latest 10,000 lines.
+- Each typed key appears only after the server has sent it back, as in any SSH program. From the owner's Mac to `us-east-1` that takes about 220 ms; only a nearer server makes it shorter.
 
 **File Manager limits**
 - It works as the signed-in user, without `sudo`, so system folders can usually be viewed but not changed.
@@ -155,7 +163,16 @@ Requested by the user: file manager, full server activity view, SSH connectivity
 - Stop is offered only for the signed-in user's own processes, without `sudo`, and never for `systemd`, `sshd` and similar. The rule is `canStop` in `activity/data/activity_reader.dart`. When signed in as root, it is offered for all others.
 - Network traffic of containers and disks that are not local are left out.
 
+**Services & Logs limits**
+- It needs systemd, which nearly every Linux server uses, except for example Alpine and most containers.
+- Starting and stopping needs root or `sudo` without a password. Without it the user can only look, and may not see every log entry.
+- SSH, network, firewall, `systemd` and login services can't be changed, so the user can't lock themselves out. The rule is `_protected` in `services/data/server_services.dart`.
+- Whether a service starts with the server is shown but can't be changed.
+- A log opens with its last 1,000 lines and keeps 5,000; search and "Errors only" cover only those. A download has the whole period.
+- Errors are found by the level of an entry or by words such as "failed", so a harmless line can be marked too.
+
 **Dashboard**
+- On mobile, the Terminal card and "More" in the bottom navigation do nothing when tapped.
 - Heading text on the dashboard is nearly invisible: the app theme is dark, so its default text is light, but the page and cards behind it are light.
 
 **Platform and tests**
@@ -196,6 +213,52 @@ Usual order: architect -> backend -> frontend -> tester -> VAPT -> owner confirm
 ## Change log
 
 Newest first. App only; backend entries are in the backend's `CLAUDE.md`. Older entries name the file paths used at the time.
+
+### 2026-12-29 01:19 IST: Switching between server screens confirmed by the owner
+- **Done:** The owner tried it and answered "its working", so it is now Done. No app code changed.
+- **Files created / deleted:** none
+- **Files changed:** `CLAUDE.md`
+- **Verified:** by the owner. **Not verified:** Android and iOS.
+
+### 2026-12-29 01:15 IST: Switch between server screens without closing them
+- **Done:** The owner asked to leave the terminal for another screen and return to the same work. Terminal, File Manager, Server Activity and Services & Logs now stay open in the background, with a bar at the bottom to switch. The back arrow and a phone's back button keep them open. Connect, Files, Activity and Services & Logs in Server List show the server's open tab, or add one. Keys typed elsewhere don't reach a hidden terminal, and typing works at once after returning. The question before leaving a screen is gone, as nothing is lost any more; closing a connected tab still asks.
+- **Files created:** in `lib/features/workspace/`: `view_model/workspace_view_model.dart` and its generated file, and in `view/`: `workspace_host.dart`, `workspace_bar.dart`, `open_window.dart`; `test/features/workspace/workspace_test.dart`
+- **Files changed:** `lib/main.dart`; in `lib/features/`: `servers/view/server_tabs.dart`, `servers/view/server_picker_dialog.dart`, `servers/view/server_list_screen.dart`, `dashboard/view/dashboard_sidebar.dart`, `dashboard/view/dashboard_mobile.dart`, `terminal/view/terminal_screen.dart`, `files/view/file_manager_screen.dart`, `activity/view/activity_screen.dart`, `services/view/services_screen.dart`; the tests of terminal, files, activity, services and dashboard; `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** `flutter analyze` has no issues; 85 of 85 tests pass; tried in a browser with sample data at computer and phone sizes. **Not verified:** the macOS app and a real server; the back button on a real Android phone; iOS.
+
+### 2026-12-29 01:03 IST: Services & Logs confirmed by the owner
+- **Done:** The owner tested Services & Logs on the AWS server and answered "it works", so it is now Done. The suggested test was a small service made for it: start, stop, restart, log and a failure on purpose. No app code changed.
+- **Files created / deleted:** none
+- **Files changed:** `CLAUDE.md`
+- **Verified:** by the owner, on Red Hat Enterprise Linux 9. **Not verified:** which of the suggested steps were tried; downloading a log and the log files of nginx, MySQL and similar on a real server; Android and iOS.
+
+### 2026-12-29 00:39 IST: Services & Logs
+- **Done:** Built the service list and live logs; features are listed in Feature status. It opens from the menu, where one item replaces "Logs" and "Services", from Server List and from both cards on the mobile dashboard. Stop and restart ask first, and a service that doesn't start offers its log. Nothing is installed on the server. Saving to the user's device moved to `core`, as two features now use it.
+- **Files created:** in `lib/features/services/`: `model/server_service.dart`, `data/server_services.dart`, `data/log_parser.dart`, `view_model/services_view_model.dart` and `view_model/log_view_model.dart` with their generated files, and in `view/`: `services_screen.dart`, `services_tab.dart`, `service_table.dart`, `log_screen.dart`; `test/features/services/services_test.dart`, `test/support/fake_services.dart`
+- **Files moved:** `lib/features/files/data/local_files.dart` to `lib/core/storage/local_files.dart`
+- **Files changed:** `lib/features/dashboard/view/dashboard_sidebar.dart`, `lib/features/dashboard/view/dashboard_mobile.dart`, `lib/features/servers/view/server_card.dart`, `lib/features/servers/view/server_list_screen.dart`, `lib/features/files/view_model/file_manager_view_model.dart`, `test/support/fake_files.dart`, `test/support/test_app.dart`, `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** `flutter analyze` has no issues; 78 of 78 tests pass, with sample answers in the format of systemd; over real SSH to a temporary server on this Mac, with a stand-in for `journalctl`: a live log, a followed file, a download of 200,000 lines, and that nothing keeps running on the server afterwards; screens viewed in a browser with sample data at two sizes. **Not verified:** any real Linux server, so also real `systemctl`, `journalctl` and `sudo`; Android and iOS; the macOS app was not rebuilt.
+
+### 2026-12-29 00:23 IST: Less delay when typing in the terminal
+- **Done:** The owner reported lag while typing. dartssh2 opens its connection with small packets held back until the server confirms the one before (Nagle's algorithm). The app now opens the connection itself with this turned off (`TCP_NODELAY`), as other SSH programs do. File Manager and Server Activity use the same connection.
+- **Files created:** `lib/core/ssh/direct_socket.dart`, `test/core/direct_socket_test.dart`
+- **Files changed:** `lib/core/ssh/ssh_service.dart`, `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** two small packets sent quickly to a public Amazon address in `us-east-1` were answered after about 410 ms before and 240 ms with the setting; `flutter analyze` has no issues; 68 of 68 tests pass, and the new one fails without the fix; login, typing and long output over real SSH to a temporary server on this Mac. **Not verified:** typing on the owner's AWS server; the running macOS app needs a restart.
+
+### 2026-12-28 16:26 IST: First check of the five agents
+- **Done:** Gave each project agent one short read-only task; all five completed it. Until now no agent had been used: everything below was built in the main session. Architect: the import rules of the architecture are kept. Backend: every server endpoint checks the owner; the backend was not running. Frontend: every menu item without "Soon" opens a screen; two gaps on mobile, now in Known issues. Security: the AWS key is still tracked and bundled, `.gitignore` has no rule for keys, and `lib/` logs no secrets. No app code changed.
+- **Files created / deleted:** none
+- **Files changed:** `CLAUDE.md`
+- **Verified:** `flutter analyze` has no issues and 67 of 67 tests pass, which also covers the button font change of 2026-12-27. **Not verified:** the agents on a real building task.
+
+### 2026-12-27 04:17 IST: Button font in Server List
+- **Done:** The buttons in Server List now use the app's font setting, like the rest of the screen. A branding video was started and then dropped at the owner's request; nothing of it is left in the project.
+- **Files created / deleted:** none
+- **Files changed:** `lib/features/servers/view/server_list_screen.dart`, `CLAUDE.md`
+- **Verified:** `flutter analyze` has no issues. **Not verified:** the tests were stopped before they finished, so they still need a run after this change; the macOS app was not rebuilt.
 
 ### 2026-12-27 03:49 IST: New Server List design
 - **Done:** Rebuilt Server List from the owner's design: a header with back, the number of servers and Refresh; cards side by side (one per row on phones) with a blue top edge, labelled details and Connect, Files and Activity; and a dashed "+ Add server" card instead of the floating button. Missing details show "Not set"; tags are shown only when there are any. What the buttons do is unchanged. The design's font is not bundled, so the platform's default font is used.

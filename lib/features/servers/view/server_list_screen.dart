@@ -3,14 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aqvionai/core/network/api_exception.dart';
 import 'package:aqvionai/core/widgets/messages.dart';
-import 'package:aqvionai/features/activity/view/activity_screen.dart';
-import 'package:aqvionai/features/files/view/file_manager_screen.dart';
 import 'package:aqvionai/features/servers/model/saved_server.dart';
 import 'package:aqvionai/features/servers/view/add_server_screen.dart';
 import 'package:aqvionai/features/servers/view/server_card.dart';
 import 'package:aqvionai/features/servers/view/servers_theme.dart';
 import 'package:aqvionai/features/servers/view_model/server_list_view_model.dart';
-import 'package:aqvionai/features/terminal/view/terminal_screen.dart';
+import 'package:aqvionai/features/workspace/view_model/workspace_view_model.dart';
 
 final _theme = serversTheme.copyWith(
   // Equally high buttons on computers and phones.
@@ -37,7 +35,8 @@ final _theme = serversTheme.copyWith(
     ),
   ),
 );
-const _buttonText = TextStyle(fontSize: 14, fontWeight: FontWeight.w600);
+final _buttonText = serversTheme.textTheme.labelLarge!
+    .copyWith(fontSize: 14, fontWeight: FontWeight.w600);
 final _buttonShape =
     RoundedRectangleBorder(borderRadius: BorderRadius.circular(8));
 
@@ -60,8 +59,8 @@ class _ServerListScreenState extends ConsumerState<ServerListScreen> {
     if (added == true && mounted) await _viewModel.refresh();
   }
 
-  void _open(Widget screen) =>
-      Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+  void _work(WorkKind kind, SavedServer server) =>
+      ref.read(workspaceProvider.notifier).open(kind, server: server);
 
   Future<void> _delete(SavedServer server) async {
     final confirmed = await showDialog<bool>(
@@ -212,9 +211,10 @@ class _ServerListScreenState extends ConsumerState<ServerListScreen> {
       for (final server in servers)
         ServerCard(
           server: server,
-          onConnect: () => _open(TerminalScreen(server: server)),
-          onActivity: () => _open(ActivityScreen(server: server)),
-          onFiles: () => _open(FileManagerScreen(server: server)),
+          onConnect: () => _work(WorkKind.terminal, server),
+          onActivity: () => _work(WorkKind.activity, server),
+          onFiles: () => _work(WorkKind.files, server),
+          onServices: () => _work(WorkKind.services, server),
           onRemove: () => _delete(server),
         ),
       AddServerCard(onTap: _addServer),

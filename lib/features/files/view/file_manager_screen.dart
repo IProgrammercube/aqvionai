@@ -6,22 +6,23 @@ import 'package:aqvionai/features/files/view/file_manager_tab.dart';
 import 'package:aqvionai/features/files/view/files_theme.dart';
 import 'package:aqvionai/features/files/view_model/file_manager_view_model.dart';
 import 'package:aqvionai/features/servers/model/saved_server.dart';
-import 'package:aqvionai/features/servers/view/server_picker_dialog.dart';
 import 'package:aqvionai/features/servers/view/server_tabs.dart';
-
-/// Asks for a server, then opens its files.
-Future<void> openFileManager(NavigatorState navigator) => openServerScreen(
-    navigator, filesTheme, (server) => FileManagerScreen(server: server));
+import 'package:aqvionai/features/workspace/view_model/workspace_view_model.dart';
 
 /// Files of several servers, one per tab.
 class FileManagerScreen extends StatelessWidget {
-  const FileManagerScreen({super.key, required this.server});
+  const FileManagerScreen({super.key, required this.server, this.request = 0});
 
   final SavedServer server;
+
+  /// Grows each time [server] is asked for.
+  final int request;
 
   @override
   Widget build(BuildContext context) {
     return ServerTabs(
+      kind: WorkKind.files,
+      request: request,
       title: 'File Manager',
       theme: filesTheme,
       server: server,

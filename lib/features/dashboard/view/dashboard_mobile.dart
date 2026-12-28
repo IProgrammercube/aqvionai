@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 
-import 'package:aqvionai/features/activity/view/activity_screen.dart';
-import 'package:aqvionai/features/files/view/file_manager_screen.dart';
 import 'package:aqvionai/features/dashboard/view/dashboard_sidebar.dart';
 import 'package:aqvionai/features/servers/view/server_list_screen.dart';
-import 'package:aqvionai/features/terminal/view/terminal_screen.dart';
+import 'package:aqvionai/features/workspace/view/open_window.dart';
+import 'package:aqvionai/features/workspace/view_model/workspace_view_model.dart';
 
 class DashboardMobile extends StatefulWidget {
 
@@ -24,16 +23,8 @@ class _DashboardMobileState extends State<DashboardMobile> {
   int currentIndex = 0;
 
 
-  void openTerminal() {
-
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => const TerminalScreen(),
-      ),
-    );
-
-  }
+  void openTerminal() =>
+      openWindow(Navigator.of(context), WorkKind.terminal);
 
 
 
@@ -219,26 +210,28 @@ class _DashboardMobileState extends State<DashboardMobile> {
                 DashboardCard(
                     Icons.monitor_heart,
                     "Activity",
-                    onTap: () => openActivity(Navigator.of(context))
+                    onTap: () => openWindow(Navigator.of(context), WorkKind.activity)
                 ),
 
 
                 DashboardCard(
                     Icons.folder,
                     "Files",
-                    onTap: () => openFileManager(Navigator.of(context))
+                    onTap: () => openWindow(Navigator.of(context), WorkKind.files)
                 ),
 
 
-                const DashboardCard(
+                DashboardCard(
                     Icons.article,
-                    "Logs"
+                    "Logs",
+                    onTap: () => openWindow(Navigator.of(context), WorkKind.services)
                 ),
 
 
-                const DashboardCard(
+                DashboardCard(
                     Icons.settings,
-                    "Services"
+                    "Services",
+                    onTap: () => openWindow(Navigator.of(context), WorkKind.services)
                 ),
 
 

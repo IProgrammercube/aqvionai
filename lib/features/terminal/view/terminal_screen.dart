@@ -8,18 +8,24 @@ import 'package:aqvionai/features/servers/view/server_tabs.dart';
 import 'package:aqvionai/features/terminal/view/terminal_tab_view.dart';
 import 'package:aqvionai/features/terminal/view/terminal_theme.dart';
 import 'package:aqvionai/features/terminal/view_model/terminal_view_model.dart';
+import 'package:aqvionai/features/workspace/view_model/workspace_view_model.dart';
 
 /// Terminals in tabs, so several servers can be used at the same time.
 class TerminalScreen extends StatelessWidget {
-  const TerminalScreen({super.key, this.server});
+  const TerminalScreen({super.key, this.server, this.request = 0});
 
   /// A saved server to connect to in the first tab. Without one, the user
   /// enters the details.
   final SavedServer? server;
 
+  /// Grows each time [server] is asked for.
+  final int request;
+
   @override
   Widget build(BuildContext context) {
     return ServerTabs(
+      kind: WorkKind.terminal,
+      request: request,
       title: 'Terminal',
       theme: terminalTheme,
       server: server,

@@ -12,11 +12,12 @@ import 'package:aqvionai/core/network/dio_provider.dart';
 import 'package:aqvionai/core/ssh/remote_files.dart';
 import 'package:aqvionai/core/ssh/ssh_service.dart';
 import 'package:aqvionai/core/storage/session_store.dart';
-import 'package:aqvionai/features/files/data/local_files.dart';
+import 'package:aqvionai/core/storage/local_files.dart';
 import 'package:aqvionai/main.dart';
 
 import 'fake_activity.dart';
 import 'fake_files.dart';
+import 'fake_services.dart';
 
 /// In-memory stand-in for the backend, below Dio, so the real API code is tested.
 class FakeBackend implements HttpClientAdapter {
@@ -93,6 +94,7 @@ class FakeSsh implements SshService {
   final List<FakeConnection> connections = [];
   final files = FakeFiles();
   final FakeActivity activity;
+  final services = FakeServices();
 
   /// How packing a folder ends. Null if the connection is lost.
   int? packExitCode = 0;
@@ -176,10 +178,13 @@ class FakeConnection implements SshConnection, SshShell {
   Future<SshResult> run(String command,
           {String input = '',
           Duration timeout = const Duration(minutes: 2)}) async =>
-      _ssh.activity.run(command) ?? _ssh.files.run(command, input);
+      _ssh.services.run(command) ??
+      _ssh.activity.run(command) ??
+      _ssh.files.run(command, input);
 
   @override
   Future<SshProcess> start(String command) async {
+    if (_ssh.services.start(command) case final log?) return log;
     _ssh.files.commands.add(command);
     return FakeProcess(_ssh.packExitCode);
   }

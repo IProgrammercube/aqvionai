@@ -118,7 +118,7 @@ void main() {
     expect(tester.widget<LiveChart>(find.byType(LiveChart).first).times,
         hasLength(3));
 
-    await tapAndSettle(tester, find.byType(BackButton));
+    await tapAndSettle(tester, find.byTooltip('Close tab'));
     await tapAndSettle(tester, find.widgetWithText(TextButton, 'Disconnect'));
     final readings = ssh.activity.readings;
     await next(tester, 20);

@@ -1,11 +1,14 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xterm/xterm.dart';
 
+import 'package:aqvionai/features/dashboard/view/dashboard_screen.dart';
 import 'package:aqvionai/features/servers/view/server_list_screen.dart';
 import 'package:aqvionai/features/terminal/view/terminal_screen.dart';
+import 'package:aqvionai/features/workspace/view_model/workspace_view_model.dart';
 
 import '../../support/test_app.dart';
 
@@ -45,7 +48,11 @@ void main() {
     testWidgets('connects by hand and reports problems at $size',
         (tester) async {
       useScreenSize(tester, size);
-      await showSettled(tester, const TerminalScreen());
+      await showSettled(tester, const DashboardScreen());
+      ProviderScope.containerOf(tester.element(find.byType(DashboardScreen)))
+          .read(workspaceProvider.notifier)
+          .open(WorkKind.terminal);
+      await tester.pumpAndSettle();
       await tapAndSettle(tester, connect);
       expect(find.text('Required'), findsOneWidget, reason: 'no host yet');
       await tester.enterText(field('Host / IP address'), '192.0.2.1');
@@ -166,9 +173,9 @@ void main() {
     expect(ssh.usedKey!.privateKey, 'stored key');
     expect(ssh.usedPort, 2200);
 
-    await tapAndSettle(tester, find.byType(BackButton));
+    await tapAndSettle(tester, find.byTooltip('Close tab'));
     await tapAndSettle(tester, find.widgetWithText(TextButton, 'Disconnect'));
-    expect(find.byType(TerminalScreen), findsNothing);
+    expect(find.byType(TerminalScreen, skipOffstage: false), findsNothing);
     expect(ssh.closed, isTrue);
   });
 
@@ -221,11 +228,6 @@ void main() {
       expect(shown(tester), contains('while hidden'));
       await run(tester, 'hostname');
       expect('I am 192.0.2.1'.allMatches(shown(tester)), hasLength(2));
-
-      await tapAndSettle(tester, find.byType(BackButton));
-      expect(find.textContaining('all 2 servers'), findsOneWidget);
-      await tapAndSettle(tester, find.text('Cancel'));
-      expect(ssh.openHosts, hasLength(2));
 
       final disconnect = find.widgetWithText(TextButton, 'Disconnect');
       await tapAndSettle(tester, find.byTooltip('Close tab').first);

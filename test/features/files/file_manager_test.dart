@@ -65,9 +65,12 @@ void main() {
     expect(ssh.openHosts, ['192.0.2.1', '192.0.2.2']);
     expect(find.text('Second · ubuntu@192.0.2.2'), findsOneWidget);
 
-    await tapAndSettle(tester, find.byType(BackButton));
-    await tapAndSettle(tester, find.widgetWithText(TextButton, 'Disconnect'));
-    expect(ssh.openHosts, isEmpty);
+    for (final open in [1, 0]) {
+      await tapAndSettle(tester, find.byTooltip('Close tab').first);
+      await tapAndSettle(
+          tester, find.widgetWithText(TextButton, 'Disconnect'));
+      expect(ssh.openHosts, hasLength(open));
+    }
   });
 
   testWidgets('shows details and opens folders in every way', (tester) async {

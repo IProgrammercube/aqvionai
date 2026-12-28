@@ -14,6 +14,7 @@ class ServerCard extends StatelessWidget {
     required this.onConnect,
     required this.onActivity,
     required this.onFiles,
+    required this.onServices,
     required this.onRemove,
   });
 
@@ -21,6 +22,7 @@ class ServerCard extends StatelessWidget {
   final VoidCallback onConnect;
   final VoidCallback onActivity;
   final VoidCallback onFiles;
+  final VoidCallback onServices;
   final VoidCallback onRemove;
 
   @override
@@ -107,6 +109,10 @@ class ServerCard extends StatelessWidget {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 8),
+                  OutlinedButton(
+                      onPressed: onServices,
+                      child: const Text("Services & Logs")),
                 ],
               ),
             ),

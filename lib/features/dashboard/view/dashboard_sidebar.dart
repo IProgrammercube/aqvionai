@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:aqvionai/features/activity/view/activity_screen.dart';
 import 'package:aqvionai/features/auth/view_model/session_view_model.dart';
-import 'package:aqvionai/features/files/view/file_manager_screen.dart';
 import 'package:aqvionai/features/servers/view/add_server_screen.dart';
 import 'package:aqvionai/features/servers/view/server_list_screen.dart';
-import 'package:aqvionai/features/terminal/view/terminal_screen.dart';
+import 'package:aqvionai/features/workspace/view/open_window.dart';
+import 'package:aqvionai/features/workspace/view_model/workspace_view_model.dart';
 
 const _primary = Color(0xFF4F46E5);
 const _titleColor = Color(0xFF4338CA);
@@ -50,10 +49,36 @@ class _DashboardMenuState extends ConsumerState<DashboardMenu> {
     navigator.push(MaterialPageRoute(builder: (_) => screen));
   }
 
-  void _chooseServerFor(void Function(NavigatorState navigator) open) {
+  void _work(WorkKind kind) {
     final navigator = Navigator.of(context);
     if (widget.inDrawer) navigator.pop();
-    open(navigator);
+    openWindow(navigator, kind);
+  }
+
+  /// Asks first if this would close server screens.
+  Future<void> _logout() async {
+    if (ref.read(workspaceProvider).windows.isNotEmpty) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text("Log out?"),
+          content: const Text("This closes your open terminals and other "
+              "server screens, and ends anything running in them."),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text("Cancel"),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text("Log out"),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+    await ref.read(sessionProvider.notifier).logout();
   }
 
   void _comingSoon(String feature) {
@@ -139,7 +164,7 @@ class _DashboardMenuState extends ConsumerState<DashboardMenu> {
                     color: const Color(0xFF334155),
                     title: "SSH Terminal",
                     description: "Run commands over SSH, with history.",
-                    onTap: () => _open(const TerminalScreen()),
+                    onTap: () => _work(WorkKind.terminal),
                   ),
                   _soonItem(
                       Icons.directions_boat_filled,
@@ -157,7 +182,7 @@ class _DashboardMenuState extends ConsumerState<DashboardMenu> {
                     title: "Server Activity",
                     description:
                         "Live CPU, memory, disk, network and processes.",
-                    onTap: () => _chooseServerFor(openActivity),
+                    onTap: () => _work(WorkKind.activity),
                   ),
                   _MenuItem(
                     icon: Icons.folder_rounded,
@@ -165,18 +190,16 @@ class _DashboardMenuState extends ConsumerState<DashboardMenu> {
                     title: "File Manager",
                     description:
                         "Browse, edit, upload and download files, and manage cron jobs.",
-                    onTap: () => _chooseServerFor(openFileManager),
+                    onTap: () => _work(WorkKind.files),
                   ),
-                  _soonItem(
-                      Icons.article_rounded,
-                      const Color(0xFFDC2626),
-                      "Logs",
-                      "System logs, docker logs, journalctl & download."),
-                  _soonItem(
-                      Icons.miscellaneous_services_rounded,
-                      const Color(0xFF475569),
-                      "Services",
-                      "Manage system services like nginx, apache, mysql, redis."),
+                  _MenuItem(
+                    icon: Icons.miscellaneous_services_rounded,
+                    color: const Color(0xFFDC2626),
+                    title: "Services & Logs",
+                    description:
+                        "Start, stop and restart services, and follow their logs.",
+                    onTap: () => _work(WorkKind.services),
+                  ),
                   _soonItem(
                       Icons.rocket_launch_rounded,
                       const Color(0xFFDB2777),
@@ -204,7 +227,7 @@ class _DashboardMenuState extends ConsumerState<DashboardMenu> {
             Padding(
               padding: const EdgeInsets.all(12),
               child: FilledButton.icon(
-                onPressed: () => ref.read(sessionProvider.notifier).logout(),
+                onPressed: _logout,
                 icon: const Icon(Icons.logout_rounded, size: 18),
                 label: const Text("Log out"),
                 style: FilledButton.styleFrom(

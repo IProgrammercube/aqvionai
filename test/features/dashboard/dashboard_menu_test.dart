@@ -25,13 +25,14 @@ void main() {
     for (final (item, screen) in [
       ('Add Server', AddServerScreen),
       ('Server List', ServerListScreen),
-      ('SSH Terminal', TerminalScreen),
     ]) {
       await tapAndSettle(tester, inMenu(item));
       expect(find.byType(screen), findsOneWidget);
       Navigator.pop(tester.element(find.byType(screen)));
       await tester.pumpAndSettle();
     }
+    await tapAndSettle(tester, inMenu('SSH Terminal'));
+    expect(find.byType(TerminalScreen), findsOneWidget);
   });
 
   testWidgets('mobile: drawer closes when a screen or notice opens',
@@ -47,8 +48,7 @@ void main() {
     await tapAndSettle(tester, find.byTooltip('Open navigation menu'));
     await tapAndSettle(tester, inMenu('SSH Terminal'));
     expect(find.byType(TerminalScreen), findsOneWidget);
-    Navigator.pop(tester.element(find.byType(TerminalScreen)));
-    await tester.pumpAndSettle();
+    await tapAndSettle(tester, find.text('Home'));
     expect(find.byType(DashboardMenu), findsNothing);
   });
 

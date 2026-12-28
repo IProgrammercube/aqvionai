@@ -6,22 +6,23 @@ import 'package:aqvionai/features/activity/view/activity_tab.dart';
 import 'package:aqvionai/features/activity/view_model/activity_view_model.dart';
 import 'package:aqvionai/features/files/view/files_theme.dart';
 import 'package:aqvionai/features/servers/model/saved_server.dart';
-import 'package:aqvionai/features/servers/view/server_picker_dialog.dart';
 import 'package:aqvionai/features/servers/view/server_tabs.dart';
-
-/// Asks for a server, then shows what it is doing.
-Future<void> openActivity(NavigatorState navigator) => openServerScreen(
-    navigator, filesTheme, (server) => ActivityScreen(server: server));
+import 'package:aqvionai/features/workspace/view_model/workspace_view_model.dart';
 
 /// Live activity of several servers, one per tab.
 class ActivityScreen extends StatelessWidget {
-  const ActivityScreen({super.key, required this.server});
+  const ActivityScreen({super.key, required this.server, this.request = 0});
 
   final SavedServer server;
+
+  /// Grows each time [server] is asked for.
+  final int request;
 
   @override
   Widget build(BuildContext context) {
     return ServerTabs(
+      kind: WorkKind.activity,
+      request: request,
       title: 'Server Activity',
       theme: filesTheme,
       server: server,

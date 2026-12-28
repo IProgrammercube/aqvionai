@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:aqvionai/core/ssh/remote_files.dart';
 import 'package:aqvionai/core/ssh/ssh_service.dart';
-import 'package:aqvionai/features/files/data/local_files.dart';
+import 'package:aqvionai/core/storage/local_files.dart';
 
 /// A server's files in memory: folders are null, files have contents.
 class FakeFiles implements RemoteFiles {

@@ -8,9 +8,9 @@ import 'package:aqvionai/features/servers/view_model/server_list_view_model.dart
 /// The chosen server, or null to enter the details by hand.
 typedef ServerChoice = ({SavedServer? server});
 
-/// Asks for a saved server, then opens [screen] for it.
-Future<void> openServerScreen(NavigatorState navigator, ThemeData theme,
-    Widget Function(SavedServer server) screen) async {
+/// Asks for a saved server. Returns null if the user cancels.
+Future<SavedServer?> chooseServer(
+    NavigatorState navigator, ThemeData theme) async {
   final choice = await showDialog<ServerChoice>(
     context: navigator.context,
     builder: (_) => Theme(
@@ -18,9 +18,7 @@ Future<void> openServerScreen(NavigatorState navigator, ThemeData theme,
       child: const ServerPickerDialog(title: 'Choose a server'),
     ),
   );
-  if (choice?.server case final server? when navigator.mounted) {
-    await navigator.push(MaterialPageRoute(builder: (_) => screen(server)));
-  }
+  return choice?.server;
 }
 
 /// Asks which server to open. Returns a [ServerChoice], or null

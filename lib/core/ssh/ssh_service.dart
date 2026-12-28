@@ -7,6 +7,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:aqvionai/core/ssh/direct_socket.dart';
 import 'package:aqvionai/core/ssh/known_hosts.dart';
 import 'package:aqvionai/core/ssh/remote_files.dart';
 import 'package:aqvionai/core/ssh/sftp_files.dart';
@@ -115,7 +116,7 @@ class SshService {
     SSHClient? client;
     try {
       client = SSHClient(
-        await SSHSocket.connect(host, port, timeout: _timeout),
+        await DirectSocket.connect(host, port, timeout: _timeout),
         username: username,
         identities: identities,
         handshakeTimeout: _timeout,
