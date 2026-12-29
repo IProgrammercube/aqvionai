@@ -412,7 +412,7 @@ class FileManagerViewModel extends Notifier<FileManagerState> {
   }
 
   Future<LocalFile?> chooseUpload({bool onlyZip = false}) =>
-      ref.read(localFilesProvider).choose(onlyZip: onlyZip);
+      ref.read(localFilesProvider).choose(extension: onlyZip ? 'zip' : null);
 
   /// Uploads into the current folder. Returns false if the user cancelled.
   Future<bool> upload(LocalFile file, {bool replace = false}) async {

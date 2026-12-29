@@ -1,18 +1,13 @@
 import 'dart:convert';
 
+import 'package:aqvionai/core/ssh/server_text.dart';
 import 'package:aqvionai/features/services/model/server_service.dart';
-
-/// Colours and other control codes, which would show up as odd characters.
-final _codes = RegExp(r'\x1b\[[0-9;?]*[ -/]*[@-~]|[\x00-\x08\x0b-\x1f\x7f]');
 
 final _error = RegExp(
     r'\b(errors?|fail(ed|ure|s)?|fatal|panic|emerg|crit(ical)?|alert|'
     r'exception)\b',
     caseSensitive: false);
 final _warning = RegExp(r'\bwarn(ing)?s?\b', caseSensitive: false);
-
-String _clean(String text) =>
-    text.replaceAll(_codes, '').replaceAll('\t', '    ').trimRight();
 
 /// Many programs give their errors no level, so the text counts too.
 LogLevel _level(String text, [int? priority]) {
@@ -41,7 +36,7 @@ LogLine? parseJournalLine(String line) {
     final List<dynamic> texts => texts.join('\n'),
     _ => '',
   };
-  final text = _clean(message);
+  final text = cleanServerText(message);
   final time = int.tryParse('${entry['__REALTIME_TIMESTAMP']}');
   final source = entry['SYSLOG_IDENTIFIER'] ?? entry['_COMM'];
   return (
@@ -53,7 +48,7 @@ LogLine? parseJournalLine(String line) {
 }
 
 LogLine? parseFileLine(String line) {
-  final text = _clean(line);
+  final text = cleanServerText(line);
   return text.isEmpty
       ? null
       : (time: null, source: null, text: text, level: _level(text));

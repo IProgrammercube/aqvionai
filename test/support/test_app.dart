@@ -17,6 +17,7 @@ import 'package:aqvionai/main.dart';
 
 import 'fake_activity.dart';
 import 'fake_files.dart';
+import 'fake_installer.dart';
 import 'fake_services.dart';
 
 /// In-memory stand-in for the backend, below Dio, so the real API code is tested.
@@ -95,6 +96,7 @@ class FakeSsh implements SshService {
   final files = FakeFiles();
   final FakeActivity activity;
   final services = FakeServices();
+  final installer = FakeInstaller();
 
   /// How packing a folder ends. Null if the connection is lost.
   int? packExitCode = 0;
@@ -178,13 +180,17 @@ class FakeConnection implements SshConnection, SshShell {
   Future<SshResult> run(String command,
           {String input = '',
           Duration timeout = const Duration(minutes: 2)}) async =>
+      _ssh.installer.run(command, input) ??
       _ssh.services.run(command) ??
       _ssh.activity.run(command) ??
       _ssh.files.run(command, input);
 
   @override
   Future<SshProcess> start(String command) async {
-    if (_ssh.services.start(command) case final log?) return log;
+    if (_ssh.installer.start(command) ?? _ssh.services.start(command)
+        case final log?) {
+      return log;
+    }
     _ssh.files.commands.add(command);
     return FakeProcess(_ssh.packExitCode);
   }

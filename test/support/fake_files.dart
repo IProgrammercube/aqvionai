@@ -166,5 +166,5 @@ class FakeLocalFiles implements LocalFiles {
   }
 
   @override
-  Future<LocalFile?> choose({bool onlyZip = false}) async => chosen;
+  Future<LocalFile?> choose({String? extension}) async => chosen;
 }

@@ -49,11 +49,12 @@ class LocalFiles {
     }
   }
 
-  /// Lets the user choose a file to upload. Returns null if they cancel.
-  Future<LocalFile?> choose({bool onlyZip = false}) async {
+  /// Lets the user choose a file, only with this [extension] if given. Returns
+  /// null if they cancel.
+  Future<LocalFile?> choose({String? extension}) async {
     final path = (await FilePicker.pickFile(
-      type: onlyZip ? FileType.custom : FileType.any,
-      allowedExtensions: onlyZip ? const ['zip'] : null,
+      type: extension == null ? FileType.any : FileType.custom,
+      allowedExtensions: extension == null ? null : [extension],
     ))
         ?.path;
     if (path == null) return null;

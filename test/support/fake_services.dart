@@ -34,8 +34,9 @@ class FakeServices {
     SshResult answer(String output, [int exitCode = 0]) =>
         (exitCode: exitCode, output: output, errors: '');
     if (command.contains('/run/systemd/system')) {
-      return access == null ? answer('', 9) : answer('$access\n');
+      return answer('', access == null ? 1 : 0);
     }
+    if (command.contains('sudo -n sh -c true')) return answer('$access\n');
     if (_control.firstMatch(command) case final match?) {
       controlled.add('${match[1]} ${match[2]}');
       if (controlExitCode == 0) {

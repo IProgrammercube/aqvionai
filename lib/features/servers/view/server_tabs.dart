@@ -23,6 +23,8 @@ class ServerTabs extends ConsumerStatefulWidget {
     this.server,
     this.request = 0,
     this.allowManual = false,
+    this.closeWarning =
+        'This disconnects the server and ends anything running in the tab.',
   });
 
   final WorkKind kind;
@@ -43,6 +45,9 @@ class ServerTabs extends ConsumerStatefulWidget {
 
   /// Whether a tab can be opened without a saved server.
   final bool allowManual;
+
+  /// What closing a connected tab does.
+  final String closeWarning;
 
   @override
   ConsumerState<ServerTabs> createState() => _ServerTabsState();
@@ -111,8 +116,7 @@ class _ServerTabsState extends ConsumerState<ServerTabs> {
 
   Future<void> _closeTab(ServerTab tab) async {
     if (_isConnected(tab) &&
-        !await _confirm('Close this tab?',
-            'This disconnects the server and ends anything running in the tab.')) {
+        !await _confirm('Close this tab?', widget.closeWarning)) {
       return;
     }
     if (!mounted) return;

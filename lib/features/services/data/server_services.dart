@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:aqvionai/core/ssh/root_shell.dart';
+import 'package:aqvionai/core/ssh/server_text.dart';
 import 'package:aqvionai/core/ssh/ssh_service.dart';
 import 'package:aqvionai/features/services/data/log_parser.dart';
 import 'package:aqvionai/features/services/model/server_service.dart';
@@ -14,17 +16,10 @@ class ServerServices {
   static const _firstLines = 1000;
 
   final SshConnection _connection;
-  _Access? _access;
+  RootShell? _root;
 
   /// Whether the signed-in user may start and stop services.
-  bool get canControl => _access == _Access.root || _access == _Access.sudo;
-
-  static const _accessScript = r'''
-[ -d /run/systemd/system ] || exit 9
-if [ "$(id -u)" = 0 ]; then echo root
-elif sudo -n sh -c true 2>/dev/null; then echo sudo
-else echo user; fi
-''';
+  bool get canControl => _root?.isAllowed ?? false;
 
   static const _listScript = r'''
 echo "@uptime"; cat /proc/uptime
@@ -34,15 +29,14 @@ echo "@times"; systemctl show --all --no-pager -p Id -p ActiveEnterTimestampMono
 ''';
 
   Future<List<ServerService>> read() async {
-    if (_access == null) {
-      final result =
-          await _connection.run('sh -c ${shellQuote(_accessScript)}');
-      _access = _Access.values.asNameMap()[result.output.trim()];
-      if (_access == null) {
+    if (_root == null) {
+      final systemd = await _connection.run('test -d /run/systemd/system');
+      if (systemd.exitCode != 0) {
         throw const SshException(
             'This server does not use systemd, so its services can\'t be '
             'shown.');
       }
+      _root = await RootShell.of(_connection);
     }
     final result = await _connection
         .run('LC_ALL=C sh -c ${shellQuote(_listScript)} 2>/dev/null');
@@ -179,7 +173,7 @@ echo "@times"; systemctl show --all --no-pager -p Id -p ActiveEnterTimestampMono
   }
 
   String _asRoot(String script) =>
-      '${_access == _Access.sudo ? 'sudo -n ' : ''}sh -c ${shellQuote(script)}';
+      _root?.wrap(script) ?? 'sh -c ${shellQuote(script)}';
 
   /// The log files that common programs write besides the server's own log.
   static const _logFiles = {
@@ -236,14 +230,10 @@ class LiveLog {
   final SshProcess _process;
   final LogLine? Function(String line) _parse;
 
-  Stream<LogLine> get lines => const Utf8Decoder(allowMalformed: true)
-      .bind(_process.output)
-      .transform(const LineSplitter())
+  Stream<LogLine> get lines => serverLines(_process.output)
       .map(_parse)
       .where((line) => line != null)
       .cast();
 
   void stop() => _process.stop();
 }
-
-enum _Access { root, sudo, user }

@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -261,5 +262,111 @@ void main() {
     expect(find.text('New connection'), findsOneWidget);
     expect(field('Host / IP address'), findsOneWidget);
     expect(ssh.openHosts, hasLength(2));
+  });
+
+  group('selecting with the mouse', () {
+    String? clipboard;
+
+    /// Middle of a character on the screen.
+    Offset at(WidgetTester tester, int column, int line) {
+      final render = tester
+          .state<TerminalViewState>(find.byType(TerminalView))
+          .renderTerminal;
+      final row = terminal(tester).buffer.scrollBack + line;
+      return render.localToGlobal(render.getOffset(CellOffset(column, row)) +
+          render.cellSize.center(Offset.zero));
+    }
+
+    Future<void> drag(WidgetTester tester, Offset from, Offset to) async {
+      final mouse =
+          await tester.startGesture(from, kind: PointerDeviceKind.mouse);
+      await mouse.moveTo(Offset.lerp(from, to, 0.5)!);
+      await mouse.moveTo(to);
+      await mouse.up();
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> rightClick(WidgetTester tester) async {
+      await tester.tapAt(at(tester, 20, 5),
+          buttons: kSecondaryButton, kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+    }
+
+    bool isEnabled(WidgetTester tester, String label) => tester
+        .widget<PopupMenuItem<dynamic>>(find.ancestor(
+            of: find.text(label),
+            matching: find.byWidgetPredicate((w) => w is PopupMenuItem)))
+        .enabled;
+
+    BufferRange? selection(WidgetTester tester) => tester
+        .widget<TerminalView>(find.byType(TerminalView))
+        .controller!
+        .selection;
+
+    Future<void> open(WidgetTester tester) async {
+      clipboard = 'before';
+      tester.binding.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          clipboard = (call.arguments as Map)['text'] as String;
+        }
+        return call.method == 'Clipboard.getData' ? {'text': clipboard} : null;
+      });
+      await openSavedServer(tester);
+      ssh.connections.last.show('\x1b[2J\x1b[Hfirst line\r\nsecond line\r\n');
+      await tester.pumpAndSettle();
+      ssh.typed = '';
+    }
+
+    testWidgets('copies and pastes from the right-click menu', (tester) async {
+      await open(tester);
+      await rightClick(tester);
+      expect(isEnabled(tester, 'Copy'), isFalse, reason: 'nothing selected');
+      await tapAndSettle(tester, find.text('Select all'));
+      await drag(tester, at(tester, 0, 1), at(tester, 5, 1));
+      await rightClick(tester);
+      expect(selection(tester), isNotNull, reason: 'kept by a right click');
+      await tapAndSettle(tester, find.text('Copy'));
+      expect(clipboard, 'second');
+
+      await rightClick(tester);
+      await tapAndSettle(tester, find.text('Paste'));
+      expect(ssh.typed, 'second');
+      expect(selection(tester), isNull);
+      await type(tester, 'x');
+      expect(ssh.typed, 'secondx', reason: 'the terminal has the keyboard');
+    });
+
+    testWidgets('a selection goes when its text is gone', (tester) async {
+      await open(tester);
+      await drag(tester, at(tester, 0, 0), at(tester, 4, 0));
+      ssh.connections.last.show('more');
+      await tester.pumpAndSettle();
+      expect(selection(tester), isNotNull, reason: 'its text is still there');
+      ssh.connections.last.show('\x1b[H\x1b[2J\x1b[3J\$ ');
+      await tester.pumpAndSettle();
+      expect(selection(tester), isNull);
+
+      // Empty lines never replace what was copied before.
+      await drag(tester, at(tester, 0, 7), at(tester, 30, 9));
+      await rightClick(tester);
+      expect(isEnabled(tester, 'Copy'), isFalse);
+    });
+
+    testWidgets('select all takes everything, also what has scrolled away',
+        (tester) async {
+      await open(tester);
+      ssh.connections.last
+          .show([for (var i = 0; i < 200; i++) 'line $i'].join('\r\n'));
+      await tester.pumpAndSettle();
+      await rightClick(tester);
+      await tapAndSettle(tester, find.text('Select all'));
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      expect(clipboard, allOf(contains('line 0\n'), endsWith('line 199')));
+    });
   });
 }

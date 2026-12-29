@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aqvionai/features/activity/view/activity_screen.dart';
 import 'package:aqvionai/features/files/view/file_manager_screen.dart';
+import 'package:aqvionai/features/installer/view/installer_screen.dart';
 import 'package:aqvionai/features/services/view/services_screen.dart';
 import 'package:aqvionai/features/terminal/view/terminal_screen.dart';
 import 'package:aqvionai/features/workspace/view/workspace_bar.dart';
@@ -40,6 +41,7 @@ class WorkspaceHostState extends ConsumerState<WorkspaceHost> {
       WorkKind.files => FileManagerScreen(server: server!, request: request),
       WorkKind.activity => ActivityScreen(server: server!, request: request),
       WorkKind.services => ServicesScreen(server: server!, request: request),
+      WorkKind.installer => InstallerScreen(server: server!, request: request),
     };
   }
 

@@ -200,6 +200,14 @@ class _DashboardMenuState extends ConsumerState<DashboardMenu> {
                         "Start, stop and restart services, and follow their logs.",
                     onTap: () => _work(WorkKind.services),
                   ),
+                  _MenuItem(
+                    icon: Icons.inventory_2_rounded,
+                    color: const Color(0xFF7C3AED),
+                    title: "Package Installer",
+                    description:
+                        "Install and uninstall Docker, Podman, Java and more.",
+                    onTap: () => _work(WorkKind.installer),
+                  ),
                   _soonItem(
                       Icons.rocket_launch_rounded,
                       const Color(0xFFDB2777),

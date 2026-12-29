@@ -56,6 +56,7 @@ lib/
     files/                  file manager and cron jobs
     activity/               live server activity and processes
     services/               services and logs of a server
+    installer/              installs and uninstalls software on a server
     terminal/               SSH terminal
     workspace/              keeps the server screens open and switches between them
       model/                Freezed data classes
@@ -82,11 +83,11 @@ test/
 
 New feature: create `lib/features/<name>/`, add the layers it needs, then its tests in `test/features/<name>/`.
 
-A screen that works on servers uses `ServerTabs` (`servers/view/server_tabs.dart`) for its tabs, `connectToServer` to connect and `ServerConnectingView` until connected. Quote every path or name in a server command with `shellQuote`.
+A screen that works on servers uses `ServerTabs` (`servers/view/server_tabs.dart`) for its tabs, `connectToServer` to connect and `ServerConnectingView` until connected. Quote every path or name in a server command with `shellQuote`. Use `RootShell` for commands that need root.
 
 Server screens are not pushed on the app's navigator. Add the screen to `WorkKind`, `WorkspaceHost` and `WorkspaceBar`, and open it with `openWindow`, or with `workspaceProvider` when the server is known. Each has its own navigator and stays alive while hidden, until its last tab is closed.
 
-Flow: Splash -> Login -> Dashboard -> Terminal / File Manager / Server Activity / Services & Logs / Add Server.
+Flow: Splash -> Login -> Dashboard -> Terminal / File Manager / Server Activity / Services & Logs / Package Installer / Add Server.
 
 ## Feature status
 
@@ -96,13 +97,14 @@ Flow: Splash -> Login -> Dashboard -> Terminal / File Manager / Server Activity 
 | App login | Built, awaiting owner confirmation | Token is kept in secure storage, so a valid login (1 hour) survives a restart, except in macOS development builds. Log out is in the sidebar and mobile drawer |
 | Backend | See its own `CLAUDE.md` | Login and saved servers APIs |
 | SSH connection with PEM key | Done | Owner confirmed on the AWS server, by hand and with a stored key (2026-12-27). Key auth only. Server identity is checked and remembered on each device |
-| Terminal | Done | Owner confirmed (2026-12-27). Interactive shell with a PTY, so `vi`, `top`, `sudo` and colours work. Tabs, each with its own connection to a saved or hand-entered server |
+| Terminal | Done | Owner confirmed (2026-12-27). Interactive shell with a PTY, so `vi`, `top`, `sudo` and colours work. Right-click menu with copy, paste, select all and clear (new, awaiting owner confirmation). Tabs, each with its own connection to a saved or hand-entered server |
 | Add Server | Built, awaiting owner confirmation | Saves server and cloud details, plus an optional key file, to the backend, which encrypts the key |
 | Server List | Built, awaiting owner confirmation | Cards, up to three in a row, with server, cloud and key details; refresh, add, remove, and Connect, Files, Activity and Services & Logs, which use the stored key. No edit |
 | File Manager | Built, awaiting owner confirmation | Choose a server, then browse in tabs: folder tree, disk space, view and edit text files (up to 1 MB), new folder, file and script, rename, move, upload, upload and extract a zip, extract, download, folder as zip, delete, and the user's cron jobs. No permissions or search |
 | Server Activity | Built, awaiting owner confirmation | Choose a server, then see it live in tabs: CPU (also per core), memory, swap, disks, network and disk speed, charts of the last 5 minutes, and processes with sort, search, Stop and Force stop. Can be paused; updates every 2, 5 or 10 seconds. |
 | Services & Logs | Done | Owner confirmed on the AWS server, which runs Red Hat Enterprise Linux 9 (2026-12-29). Choose a server, then see its services in tabs, failed ones first, updated every 5 seconds: filter, search, start, stop and restart. Live log of each service or the whole server, with search, errors only, copy and download, and the own log files of nginx, Apache, MySQL, MariaDB and Redis |
-| Switching between server screens | Done | Owner confirmed (2026-12-29). Terminal, File Manager, Server Activity and Services & Logs stay open and connected while the user does something else. A bar at the bottom switches between them and Home. Back keeps a screen open; closing its last tab closes it. Logging out asks first |
+| Package Installer | Built, awaiting owner confirmation | Choose a server, then install or uninstall Docker, Podman, Java, Node.js, Git, Nginx, MariaDB, PostgreSQL and Redis, with live steps and output. Checks system, rights, disk and memory first; can add 2 GB of swap on a chosen disk, free up disk space, choose a version (Docker, Java), choose a disk and folder (Docker's data, Java, Node.js) or run the user's own script. Sets `JAVA_HOME` and `PATH` for Java and shows where. A job runs on the server by itself, so it survives a lost connection |
+| Switching between server screens | Done | Owner confirmed (2026-12-29). Terminal, File Manager, Server Activity, Services & Logs and Package Installer stay open and connected while the user does something else. A bar at the bottom switches between them and Home. Back keeps a screen open; closing its last tab closes it. Logging out asks first |
 | Docker, Kubernetes, Deployments, Users & Roles, SSH Keys, Settings | Not started | Menu items only |
 
 The sidebar and the mobile drawer share one menu, `DashboardMenu`. Items marked "Soon" are not built and show a notice when tapped: when a feature is built, remove its tag and check its description. On mobile, the Servers, Activity, Files, Logs and Services cards and the Servers and Terminal items in the bottom navigation also work; the other cards have no tap handlers.
@@ -144,6 +146,7 @@ Requested by the user: file manager, full server activity view, SSH connectivity
 - When the 1-hour login expires, the next backend call, such as opening Server List or a new tab, returns to login and closes every open terminal and server screen.
 - Terminals end when the app is closed. On phones, the system may also end them while another app is in front.
 - There is no automatic reconnect. Output keeps the latest 10,000 lines.
+- A selection is removed when the text under it changes. Programs that use the mouse themselves, such as `htop`, get the right click instead of the menu.
 - Each typed key appears only after the server has sent it back, as in any SSH program. From the owner's Mac to `us-east-1` that takes about 220 ms; only a nearer server makes it shorter.
 
 **File Manager limits**
@@ -170,6 +173,20 @@ Requested by the user: file manager, full server activity view, SSH connectivity
 - Whether a service starts with the server is shown but can't be changed.
 - A log opens with its last 1,000 lines and keeps 5,000; search and "Errors only" cover only those. A download has the whole period.
 - Errors are found by the level of an entry or by words such as "failed", so a harmless line can be marked too.
+
+**Package Installer limits**
+- Supported: Ubuntu, Debian, Red Hat, Rocky, Alma, CentOS, Fedora and Amazon Linux 2023. It needs root or `sudo` without a password.
+- Docker comes from download.docker.com (on Amazon Linux from Amazon). Everything else comes from the system's own packages, so versions depend on the system. Package names are in `installer/data/install_scripts.dart`; the Docker and Java versions to choose from are in `installer/model/server_package.dart` and need updating from time to time.
+- Uninstalling keeps data such as databases, images and websites. It stops if it would remove something the server needs, such as `sudo` or the SSH server. Only software installed with the system's packages can be uninstalled.
+- On Red Hat systems, Docker is not installed next to `podman-docker` or `runc`.
+- One job per server at a time. Its log is in `/run/aqvion-installer`, readable only by root, until the next job or restart. A job can't be cancelled.
+- The user's own script runs as root and is limited to 64 KB.
+- Swap that was added stays after uninstalling.
+- Only Docker's data, Java and Node.js can go to a chosen folder. The other programs need the system's own folders. Java then comes from Amazon Corretto and Node.js 24 from nodejs.org, checked against their published checksums; the system does not update them. One such folder per program.
+- A folder must be new or empty. On the main disk it is created in `/opt`. Disks that AWS empties when the server stops are not offered.
+- `/etc/aqvion-installer` on the server remembers the folders. Docker's folder stays after uninstalling and is used again.
+- The Java path is set in `/etc/profile.d/aqvion-java.sh`, for new sign-ins only; services don't read it. It follows the Java that was installed last.
+- "Free up space" cleans package downloads, logs above 100 MB, crash reports and Docker's build cache, only what the user ticks. Large folders are shown but never cleaned.
 
 **Dashboard**
 - On mobile, the Terminal card and "More" in the bottom navigation do nothing when tapped.
@@ -213,6 +230,26 @@ Usual order: architect -> backend -> frontend -> tester -> VAPT -> owner confirm
 ## Change log
 
 Newest first. App only; backend entries are in the backend's `CLAUDE.md`. Older entries name the file paths used at the time.
+
+### 2026-12-29 02:41 IST: Selecting and right-click in the terminal
+- **Done:** The owner's screenshot showed a coloured block over empty lines that could not be used. The selection stayed in its place after the screen was cleared; it now goes when its text is gone. New right-click menu: Copy, Paste, Select all, Clear output. Copying empty lines no longer replaces what was copied before, "Select all" includes what has scrolled away, and typing works again after one click. In the Package Installer, each folder choice now says what the folder is for, and programs that can't go to a chosen folder say so.
+- **Files created / deleted:** none
+- **Files changed:** `lib/features/terminal/view/terminal_tab_view.dart`, `lib/features/installer/view/location_picker.dart`, `lib/features/installer/view/install_form.dart`, `test/features/terminal/terminal_test.dart`, `CLAUDE.md`
+- **Verified:** the leftover selection was reproduced in a test and is gone; `flutter analyze` has no issues; 104 of 104 tests pass; pictures of the menu and the folder choice with sample data. The owner's screenshot shows the folders of a Docker installation in `/opt/docker-data` on the AWS server. **Not verified:** the mouse in the macOS app itself; whether Docker runs on the AWS server; Android and iOS.
+
+### 2026-12-29 02:05 IST: Free up space, choice of folder and Java path
+- **Done:** The owner took the memory warning for a disk warning and asked for a way out when space runs short. The two are now worded differently. New: "Free up space"; a choice of disk and new folder, with the disk with the most space recommended and preselected when the main disk is too full; a disk and folder for swap, and a question before installing without it on a server with little memory. As the owner added, installing Java sets `JAVA_HOME` and `PATH`, and the app shows the folder of Java and the file with the path.
+- **Files created:** `lib/features/installer/model/server_disk.dart`, `lib/features/installer/view/location_picker.dart`, `lib/features/installer/view/free_space_dialog.dart`
+- **Files changed:** in `lib/features/installer/`: `model/server_package.dart`, `data/install_scripts.dart`, `data/package_installer.dart`, `view_model/installer_view_model.dart` and its generated file, and in `view/`: `install_form.dart`, `installer_tab.dart`, `installer_widgets.dart`, `job_progress.dart`, `uninstall_dialog.dart`; `test/features/installer/installer_test.dart`, `test/support/fake_installer.dart`, `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** `flutter analyze` has no issues; 101 of 101 tests pass; download addresses and checksums of Java and Node.js checked; the new scripts run on this Mac with stand-in Linux commands, including damaged downloads, occupied folders and uninstalling; pictures of the screens with sample data. The owner's screenshot shows the server check working on the AWS server. **Not verified:** installing, swap, folders and clean-up on a real server, including SELinux on Red Hat and Docker's data on a second disk; Android and iOS; the macOS app was not rebuilt.
+
+### 2026-12-29 01:41 IST: Package Installer
+- **Done:** Built from the owner's design, with a menu item "Package Installer": install and, as the owner added, uninstall nine programs; features are listed in Feature status. Server, user and system are read from the server instead of typed in. Before uninstalling, the app shows every package that would go. The swap option is there because an installation on the owner's small server was killed for lack of memory. Checking for root rights and reading server output moved from Services & Logs to `core`, as two features now use them.
+- **Files created:** `lib/core/ssh/root_shell.dart`, `lib/core/ssh/server_text.dart`; in `lib/features/installer/`: `model/server_package.dart`, `data/install_scripts.dart`, `data/package_installer.dart`, `view_model/installer_view_model.dart` and its generated file, and in `view/`: `installer_screen.dart`, `installer_tab.dart`, `installer_widgets.dart`, `install_form.dart`, `job_progress.dart`, `uninstall_dialog.dart`; `test/features/installer/installer_test.dart`, `test/support/fake_installer.dart`
+- **Files changed:** `lib/core/storage/local_files.dart`; in `lib/features/`: `services/data/server_services.dart`, `services/data/log_parser.dart`, `files/view_model/file_manager_view_model.dart`, `servers/view/server_tabs.dart`, `dashboard/view/dashboard_sidebar.dart`, `workspace/view/workspace_bar.dart`, `workspace/view/workspace_host.dart`, `workspace/view_model/workspace_view_model.dart`; `test/support/fake_files.dart`, `test/support/fake_services.dart`, `test/support/test_app.dart`, `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** `flutter analyze` has no issues; 96 of 96 tests pass; package names and Docker's download addresses checked in the public repositories; every install and uninstall script run on this Mac with stand-ins for `apt`, `dnf` and `systemctl`; starting, following and reconnecting to a job with real processes; pictures of the screens with sample data at computer and phone sizes. **Not verified:** any real Linux server, so no program has really been installed or removed yet; Fedora's package names; Android and iOS; the macOS app was not rebuilt.
 
 ### 2026-12-29 01:19 IST: Switching between server screens confirmed by the owner
 - **Done:** The owner tried it and answered "its working", so it is now Done. No app code changed.
