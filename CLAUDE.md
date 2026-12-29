@@ -95,6 +95,7 @@ Flow: Splash -> Login -> Dashboard -> Terminal / File Manager / Server Activity 
 |---|---|---|
 | Splash, responsive dashboard shell | Done | Dashboard shows no live data |
 | App login | Built, awaiting owner confirmation | Token is kept in secure storage, so a valid login (1 hour) survives a restart, except in macOS development builds. Log out is in the sidebar and mobile drawer |
+| Free trial and Enterprise registration | Form only | One light page, opened from the login screen, where the user chooses Free trial or Company. Terms and Disclaimer can be read and must both be accepted. It checks what is entered, then says that registration opens soon: nothing is sent or saved. Database and logic come later, at the owner's request (2026-12-30) |
 | Backend | See its own `CLAUDE.md` | Login and saved servers APIs |
 | SSH connection with PEM key | Done | Owner confirmed on the AWS server, by hand and with a stored key (2026-12-27). Key auth only. Server identity is checked and remembered on each device |
 | Terminal | Done | Owner confirmed (2026-12-27). Interactive shell with a PTY, so `vi`, `top`, `sudo` and colours work. Right-click menu with copy, paste, select all and clear (new, awaiting owner confirmation). Tabs, each with its own connection to a saved or hand-entered server |
@@ -120,6 +121,15 @@ Requested by the user: file manager, full server activity view, SSH connectivity
 5. **Full terminal.** Built: interactive shell and tabs.
 6. **Later.** Docker, Kubernetes, deployments, users and roles.
 
+**Planned by the owner (2026-12-30): companies, roles, trials and a web panel.** Only the registration forms are built.
+
+- One app and one login form for everyone. Registration from the login screen, as a free-trial user or as a company (Enterprise).
+- The owner's side ("mentor" role) registers and controls organisations. Each has an admin and a sub-admin, who add users, groups, servers and keys. Users see only the servers of their groups and can't add servers.
+- Entering an IP and an own PEM key by hand in the terminal stays available to every user.
+- Free-trial users add their own servers and keys, as today. The trial expires, then asks for an upgrade.
+- Later, a separate web panel, on the same backend, for the owner's side to control organisations, users, trials and expiry.
+- Suggested, not decided: shared servers connect through the backend, so users never receive the key; a 14-day trial; companies approved by hand; the owner's side never sees customers' keys. The backend needs HTTPS and a way to send email before registration opens.
+
 **Planned by the owner for later (2026-12-26), not started:** edit the Add Server form so that an admin can add a server's PEM key from the original cloud S3 bucket, with the change reflected in the app. Needs admin and user roles and server editing first. Suggested design: store only the bucket and file name, and let the backend read the key with read-only access when connecting, so a key replaced in S3 is used straight away.
 
 - Build first: server editing, admin and user roles, and sharing servers with chosen users (today each user sees only their own).
@@ -140,6 +150,9 @@ Requested by the user: file manager, full server activity view, SSH connectivity
 - The app talks to the backend over plain HTTP by default, and private keys are sent over it when adding or connecting to a server. Use HTTPS before saving keys from another device, such as a phone.
 - Server identities are trusted on first connection, so an attack during the very first connection would not be noticed. Identities are public and kept in the app's settings, not in secure storage.
 - Connecting to a saved server fetches its private key from the backend. It is held in memory only for connecting; never store or log it.
+
+**Registration**
+- "Start free trial" and "Register as Enterprise" are visible on the login screen but can't create an account yet. Connect them to the backend, or hide them, before giving the app to customers. The Terms and Conditions and the Disclaimer in `auth/view/legal_texts.dart` are drafts: a lawyer must check them, and the company's legal name and address, the law that applies, prices and a privacy policy are missing. When registration is built, store which version was accepted and when. The page promises 14 days, 2 servers, email confirmation and approval, which the backend must then keep.
 
 **Terminal limits**
 - `xterm` was last released in February 2024. If a Flutter upgrade breaks it, look for a maintained fork.
@@ -230,6 +243,27 @@ Usual order: architect -> backend -> frontend -> tester -> VAPT -> owner confirm
 ## Change log
 
 Newest first. App only; backend entries are in the backend's `CLAUDE.md`. Older entries name the file paths used at the time.
+
+### 2026-12-30 03:40 IST: Terms and Disclaimer in the registration
+- **Done:** As the owner asked, registering needs two acceptances: Terms and Conditions, and Disclaimer. Each name opens the full text, where it can also be accepted. Free trial and Company have partly different texts, so switching between them clears both acceptances. The texts are drafts.
+- **Files created:** `lib/features/auth/view/legal_texts.dart`
+- **Files changed:** `lib/features/auth/view/registration_screen.dart`, `test/features/auth/registration_test.dart`, `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** `flutter analyze` has no issues; 116 of 116 tests pass; pictures of the page and both texts at computer size, and of the page at phone size. **Not verified:** the running macOS app, which was not rebuilt; Android and iOS; the texts by a lawyer.
+
+### 2026-12-30 03:31 IST: New registration page
+- **Done:** The owner chose the light sample design for registration. Free trial and Company are now one page with both choices side by side; switching keeps what was typed. The country is chosen from a list, and the terms must be accepted. The page uses the owner's logo and the light theme of the server screens. The login screen looks the same as in the entry below, and its code is the earlier code plus the two buttons. Still nothing is sent or saved.
+- **Files created:** `lib/features/auth/view/countries.dart`
+- **Files changed:** `lib/features/auth/view/registration_screen.dart`, `lib/features/auth/view/server_login_screen.dart`, `test/features/auth/registration_test.dart`, `CLAUDE.md`
+- **Files deleted:** `lib/features/auth/view/auth_widgets.dart` (no longer needed)
+- **Verified:** `flutter analyze` has no issues; 115 of 115 tests pass; pictures of the page at computer and phone sizes. **Not verified:** the running macOS app, which was not rebuilt; Android and iOS.
+
+### 2026-12-30 03:26 IST: Free trial and Enterprise registration forms
+- **Done:** The login screen keeps its design and login, and has two new buttons: "Start free trial" and "Register as Enterprise". Each opens a form in the same style, which checks its fields and then says that registration opens soon. As the owner asked, database and logic come later, so nothing is sent or saved. The design shared by login and registration moved to its own file. The owner's plan for companies, roles, trials and a web panel is now in the Roadmap.
+- **Files created:** `lib/features/auth/view/auth_widgets.dart`, `lib/features/auth/view/registration_screen.dart`, `test/features/auth/registration_test.dart`
+- **Files changed:** `lib/features/auth/view/server_login_screen.dart`, `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** `flutter analyze` has no issues; 114 of 114 tests pass; pictures of the screens at computer and phone sizes. **Not verified:** the running macOS app, which was not rebuilt; Android and iOS.
 
 ### 2026-12-29 02:41 IST: Selecting and right-click in the terminal
 - **Done:** The owner's screenshot showed a coloured block over empty lines that could not be used. The selection stayed in its place after the screen was cleared; it now goes when its text is gone. New right-click menu: Copy, Paste, Select all, Clear output. Copying empty lines no longer replaces what was copied before, "Select all" includes what has scrolled away, and typing works again after one click. In the Package Installer, each folder choice now says what the folder is for, and programs that can't go to a chosen folder say so.

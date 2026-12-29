@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aqvionai/core/widgets/messages.dart';
+import 'package:aqvionai/features/auth/view/registration_screen.dart';
 import 'package:aqvionai/features/auth/view_model/login_view_model.dart';
 import 'package:aqvionai/features/dashboard/view/dashboard_screen.dart';
 
@@ -180,7 +181,35 @@ class _ServerLoginScreenState extends ConsumerState<ServerLoginScreen> {
             ),
             const SizedBox(height: 28),
             _loginButton(isLoading),
-            const SizedBox(height: 28),
+            const SizedBox(height: 22),
+            const Row(
+              children: [
+                Expanded(child: Divider(color: _cardBorder)),
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 12),
+                  child: Text(
+                    "New here?",
+                    style: TextStyle(color: _mutedText, fontSize: 12),
+                  ),
+                ),
+                Expanded(child: Divider(color: _cardBorder)),
+              ],
+            ),
+            const SizedBox(height: 16),
+            _registerButton(
+              Icons.rocket_launch_outlined,
+              "Start free trial",
+              "For one person",
+              RegistrationType.freeTrial,
+            ),
+            const SizedBox(height: 10),
+            _registerButton(
+              Icons.apartment_rounded,
+              "Register as Enterprise",
+              "For companies and teams",
+              RegistrationType.enterprise,
+            ),
+            const SizedBox(height: 24),
             const Text(
               "Version 1.0.0",
               textAlign: TextAlign.center,
@@ -241,6 +270,50 @@ class _ServerLoginScreenState extends ConsumerState<ServerLoginScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _registerButton(
+      IconData icon, String title, String text, RegistrationType type) {
+    return OutlinedButton(
+      onPressed: () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => RegistrationScreen(type: type)),
+      ),
+      style: OutlinedButton.styleFrom(
+        backgroundColor: _pageColor,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        side: const BorderSide(color: _cardBorder),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 20, color: _accent),
+          const SizedBox(width: 13),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  text,
+                  style: const TextStyle(color: _mutedText, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          const Icon(Icons.chevron_right_rounded,
+              size: 20, color: _mutedText),
+        ],
+      ),
     );
   }
 
