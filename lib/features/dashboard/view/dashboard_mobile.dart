@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:aqvionai/features/dashboard/view/dashboard_header.dart';
 import 'package:aqvionai/features/dashboard/view/dashboard_sidebar.dart';
 import 'package:aqvionai/features/servers/view/server_list_screen.dart';
 import 'package:aqvionai/features/workspace/view/open_window.dart';
@@ -75,7 +76,13 @@ class _DashboardMobileState extends State<DashboardMobile> {
 
 
 
-      body: SingleChildScrollView(
+      body: Column(
+
+        children: [
+
+          const DashboardHeader(),
+
+          Expanded(child: SingleChildScrollView(
 
         padding: const EdgeInsets.all(16),
 
@@ -129,6 +136,8 @@ class _DashboardMobileState extends State<DashboardMobile> {
 
                     style: TextStyle(
 
+                      color: Color(0xFF111827),
+
                       fontSize:26,
 
                       fontWeight: FontWeight.bold,
@@ -148,6 +157,8 @@ class _DashboardMobileState extends State<DashboardMobile> {
                     "Welcome to Aqvion AI DevOps Platform",
 
                     textAlign: TextAlign.center,
+
+                    style: TextStyle(color: Color(0xFF4B5563)),
 
                   ),
 
@@ -243,6 +254,10 @@ class _DashboardMobileState extends State<DashboardMobile> {
           ],
 
         ),
+
+      )),
+
+        ],
 
       ),
 

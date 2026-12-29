@@ -62,6 +62,11 @@ void main() {
       expect(find.text('Choose a key file first.'), findsOneWidget);
 
       await tapAndSettle(tester, find.text('Choose key'));
+      backend.planActive = false;
+      await tapAndSettle(tester, connect);
+      expect(find.textContaining('trial has ended'), findsOneWidget);
+      expect(ssh.connections, isEmpty);
+      backend.planActive = true;
       ssh.rejectKey = true;
       await tapAndSettle(tester, connect);
       expect(find.text('key rejected'), findsOneWidget);

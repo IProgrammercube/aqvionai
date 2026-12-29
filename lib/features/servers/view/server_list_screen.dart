@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aqvionai/core/network/api_exception.dart';
 import 'package:aqvionai/core/widgets/messages.dart';
+import 'package:aqvionai/features/auth/view_model/account_provider.dart';
 import 'package:aqvionai/features/servers/model/saved_server.dart';
 import 'package:aqvionai/features/servers/view/add_server_screen.dart';
 import 'package:aqvionai/features/servers/view/server_card.dart';
@@ -63,12 +64,14 @@ class _ServerListScreenState extends ConsumerState<ServerListScreen> {
       ref.read(workspaceProvider.notifier).open(kind, server: server);
 
   Future<void> _delete(SavedServer server) async {
+    final isShared = ref.read(accountProvider).value?.role != null;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text("Remove server?"),
         content: Text(
-          "\"${server.name}\" (${server.host}) will be removed from your list. "
+          "\"${server.name}\" (${server.host}) will be removed "
+          "${isShared ? "for everyone in your organisation" : "from your list"}. "
           "${server.sshKeyName == null ? "" : "Its stored SSH key will be deleted. "}"
           "The server itself is not affected.",
         ),
@@ -207,6 +210,8 @@ class _ServerListScreenState extends ConsumerState<ServerListScreen> {
   /// Up to three cards next to each other, all of a row equally high.
   Widget _cards(List<SavedServer> servers) {
     const gap = 20.0;
+    final canManage =
+        ref.watch(accountProvider).value?.canManageServers ?? true;
     final cards = [
       for (final server in servers)
         ServerCard(
@@ -215,9 +220,9 @@ class _ServerListScreenState extends ConsumerState<ServerListScreen> {
           onActivity: () => _work(WorkKind.activity, server),
           onFiles: () => _work(WorkKind.files, server),
           onServices: () => _work(WorkKind.services, server),
-          onRemove: () => _delete(server),
+          onRemove: canManage ? () => _delete(server) : null,
         ),
-      AddServerCard(onTap: _addServer),
+      if (canManage) AddServerCard(onTap: _addServer),
     ];
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -228,9 +233,11 @@ class _ServerListScreenState extends ConsumerState<ServerListScreen> {
           spacing: gap,
           children: [
             if (servers.isEmpty)
-              const Text(
-                "No servers yet. Add your first server to get started.",
-                style: TextStyle(color: serversMutedText, fontSize: 16),
+              Text(
+                canManage
+                    ? "No servers yet. Add your first server to get started."
+                    : "No servers yet. An admin of your organisation adds them.",
+                style: const TextStyle(color: serversMutedText, fontSize: 16),
               ),
             for (var i = 0; i < cards.length; i += columns)
               IntrinsicHeight(

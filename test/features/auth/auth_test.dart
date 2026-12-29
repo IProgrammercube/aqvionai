@@ -74,7 +74,8 @@ void main() {
             of: find.byType(BottomNavigationBar),
             matching: find.text('Servers')));
     expect(find.text('Café'), findsOneWidget);
-    expect(backend.authorization, ['Bearer token-1']);
+    // The account for the dashboard's header, then the servers.
+    expect(backend.authorization, ['Bearer token-1', 'Bearer token-1']);
 
     await tapAndSettle(tester, find.byTooltip('Back'));
     await tapAndSettle(tester, find.byTooltip('Open navigation menu'));

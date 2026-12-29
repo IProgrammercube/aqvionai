@@ -5,6 +5,7 @@ import 'package:xterm/core.dart';
 import 'package:aqvionai/core/network/api_exception.dart';
 import 'package:aqvionai/core/ssh/connection_status.dart';
 import 'package:aqvionai/core/ssh/ssh_service.dart';
+import 'package:aqvionai/features/auth/view_model/plan_check.dart';
 import 'package:aqvionai/features/servers/model/saved_server.dart';
 import 'package:aqvionai/features/servers/view_model/server_key_loader.dart';
 
@@ -100,9 +101,13 @@ class TerminalViewModel extends Notifier<TerminalState> {
     );
     SshConnection? connection;
     try {
-      final key = _savedServerId == null
-          ? _key!
-          : await ref.read(serverKeyLoaderProvider)(_savedServerId!);
+      final SshKeyFile key;
+      if (_savedServerId case final id?) {
+        key = await ref.read(serverKeyLoaderProvider)(id);
+      } else {
+        await ref.read(planCheckProvider)();
+        key = _key!;
+      }
       if (!ref.mounted) return;
       connection = await ref.read(sshServiceProvider).connect(
             host: host,

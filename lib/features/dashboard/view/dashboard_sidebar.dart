@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:aqvionai/features/auth/view_model/account_provider.dart';
 import 'package:aqvionai/features/auth/view_model/session_view_model.dart';
 import 'package:aqvionai/features/servers/view/add_server_screen.dart';
 import 'package:aqvionai/features/servers/view/server_list_screen.dart';
+import 'package:aqvionai/features/team/view/team_screen.dart';
 import 'package:aqvionai/features/workspace/view/open_window.dart';
 import 'package:aqvionai/features/workspace/view_model/workspace_view_model.dart';
 
@@ -81,12 +83,22 @@ class _DashboardMenuState extends ConsumerState<DashboardMenu> {
     await ref.read(sessionProvider.notifier).logout();
   }
 
-  void _comingSoon(String feature) {
+  void _openTeam() {
+    final account = ref.read(accountProvider).value;
+    account != null && account.canManageUsers
+        ? _open(TeamScreen(account: account))
+        : _notify("Users & Roles is for admins and sub-admins of a company");
+  }
+
+  void _comingSoon(String feature) =>
+      _notify("$feature is not available yet");
+
+  void _notify(String message) {
     final messenger = ScaffoldMessenger.of(context);
     if (widget.inDrawer) Navigator.pop(context);
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text("$feature is not available yet")));
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   Widget _soonItem(
@@ -102,6 +114,8 @@ class _DashboardMenuState extends ConsumerState<DashboardMenu> {
 
   @override
   Widget build(BuildContext context) {
+    final canManageServers =
+        ref.watch(accountProvider).value?.canManageServers ?? true;
     return Material(
       color: Colors.white,
       child: SafeArea(
@@ -126,7 +140,9 @@ class _DashboardMenuState extends ConsumerState<DashboardMenu> {
                     icon: Icons.dns_rounded,
                     color: const Color(0xFF2563EB),
                     title: "Server Management",
-                    description: "Add, view and remove your servers.",
+                    description: canManageServers
+                        ? "Add, view and remove your servers."
+                        : "View your organisation's servers.",
                     expanded: _serversOpen,
                     onTap: () => setState(() => _serversOpen = !_serversOpen),
                   ),
@@ -140,11 +156,12 @@ class _DashboardMenuState extends ConsumerState<DashboardMenu> {
                       ),
                       child: Column(
                         children: [
-                          _SubItem(
-                            icon: Icons.add_circle_outline,
-                            title: "Add Server",
-                            onTap: () => _open(const AddServerScreen()),
-                          ),
+                          if (canManageServers)
+                            _SubItem(
+                              icon: Icons.add_circle_outline,
+                              title: "Add Server",
+                              onTap: () => _open(const AddServerScreen()),
+                            ),
                           _SubItem(
                             icon: Icons.format_list_bulleted,
                             title: "Server List",
@@ -213,11 +230,14 @@ class _DashboardMenuState extends ConsumerState<DashboardMenu> {
                       const Color(0xFFDB2777),
                       "Deployments",
                       "Git pull, build, deploy, restart, rollback & history."),
-                  _soonItem(
-                      Icons.group_rounded,
-                      const Color(0xFF0891B2),
-                      "Users & Roles",
-                      "User management, roles, permissions & security."),
+                  _MenuItem(
+                    icon: Icons.group_rounded,
+                    color: const Color(0xFF0891B2),
+                    title: "Users & Roles",
+                    description:
+                        "Add users to your organisation and give them a role.",
+                    onTap: _openTeam,
+                  ),
                   _soonItem(
                       Icons.key_rounded,
                       const Color(0xFFCA8A04),

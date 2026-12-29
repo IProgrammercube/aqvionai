@@ -30,6 +30,17 @@ class FakeBackend implements HttpClientAdapter {
   bool offline = false;
   Map<String, String>? fieldErrors;
 
+  /// Bodies of registrations and requests for a new link.
+  final List<Map<String, dynamic>> registrations = [];
+  bool confirmationRequired = true;
+  bool planActive = true;
+
+  /// The users of the organisation.
+  final List<Map<String, dynamic>> team = [];
+
+  /// Details added to the signed-in user's account.
+  Map<String, dynamic> account = {};
+
   @override
   Future<ResponseBody> fetch(RequestOptions options,
       Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
@@ -51,8 +62,39 @@ class FakeBackend implements HttpClientAdapter {
             })
           : _json({'detail': 'Wrong username or password'}, 401);
     }
+    if (options.path.endsWith('/auth/register') ||
+        options.path.endsWith('/auth/resend-confirmation')) {
+      if (fieldErrors != null) {
+        return _json({'detail': 'Invalid', 'errors': fieldErrors}, 400);
+      }
+      registrations.add(body as Map<String, dynamic>);
+      return _json({'confirmationRequired': confirmationRequired}, 202);
+    }
     authorization.add(options.headers['Authorization'] as String?);
     if (sessionExpired) return ResponseBody.fromString('', 401);
+    if (options.path.contains('/team')) {
+      switch (options.method) {
+        case 'POST':
+          final added = body as Map<String, dynamic>;
+          if (team.any((user) => user['username'] == added['email'])) {
+            return _json(
+                {'detail': 'This email address already has an account'}, 409);
+          }
+          team.add({
+            'id': team.length + 1,
+            'username': added['email'],
+            'name': added['name'],
+            'role': added['role'],
+            'removable': true,
+          });
+          return _json(team.last, 201);
+        case 'DELETE':
+          team.removeWhere((u) => options.path.endsWith('/${u['id']}'));
+          return ResponseBody.fromString('', 204);
+        default:
+          return _json(team);
+      }
+    }
     if (options.method == 'POST') {
       if (fieldErrors != null) {
         return _json({'detail': 'Invalid', 'errors': fieldErrors}, 400);
@@ -67,6 +109,9 @@ class FakeBackend implements HttpClientAdapter {
         'sshKeyName': key?['name'],
       });
       return _json(servers.last, 201);
+    }
+    if (options.path.endsWith('/account')) {
+      return _json({'username': 'admin', 'active': planActive, ...account});
     }
     if (options.path.endsWith('/ssh-key')) {
       return _json({'name': 'aws.pem', 'privateKey': 'stored key'});
@@ -266,7 +311,7 @@ Future<void> tapAndSettle(WidgetTester tester, Finder finder) async {
 
 Future<void> login(WidgetTester tester, String password) async {
   await tester.enterText(
-      find.widgetWithText(TextField, 'Enter username'), 'admin');
+      find.widgetWithText(TextField, 'Enter username or email'), 'admin');
   await tester.enterText(
       find.widgetWithText(TextField, 'Enter password'), password);
   final button = find.widgetWithText(TextButton, 'Login');

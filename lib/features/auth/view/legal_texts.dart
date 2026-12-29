@@ -2,6 +2,10 @@
 // missing: the legal name and address of the company, the law that applies,
 // prices and payment, and a privacy policy.
 
+/// Saved with each registration. Change it whenever a text changes, here and in
+/// the admin panel's app.js.
+const termsVersion = "2026-12-30-draft";
+
 typedef LegalSection = ({String title, String text});
 
 const termsTitle = "Terms and Conditions";

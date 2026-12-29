@@ -15,7 +15,7 @@ class ServerCard extends StatelessWidget {
     required this.onActivity,
     required this.onFiles,
     required this.onServices,
-    required this.onRemove,
+    this.onRemove,
   });
 
   final SavedServer server;
@@ -23,7 +23,9 @@ class ServerCard extends StatelessWidget {
   final VoidCallback onActivity;
   final VoidCallback onFiles;
   final VoidCallback onServices;
-  final VoidCallback onRemove;
+
+  /// Null if the user may not remove it.
+  final VoidCallback? onRemove;
 
   @override
   Widget build(BuildContext context) {
@@ -59,12 +61,13 @@ class ServerCard extends StatelessWidget {
                         child: const Icon(Icons.dns_outlined,
                             size: 24, color: serverCardBlue),
                       ),
-                      IconButton(
-                        icon: const Icon(Icons.delete_outline_rounded,
-                            color: serversMutedText),
-                        tooltip: "Remove",
-                        onPressed: onRemove,
-                      ),
+                      if (onRemove != null)
+                        IconButton(
+                          icon: const Icon(Icons.delete_outline_rounded,
+                              color: serversMutedText),
+                          tooltip: "Remove",
+                          onPressed: onRemove,
+                        ),
                     ],
                   ),
                   const SizedBox(height: 16),

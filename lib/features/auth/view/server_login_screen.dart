@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aqvionai/core/widgets/messages.dart';
+import 'package:aqvionai/features/auth/model/registration.dart';
 import 'package:aqvionai/features/auth/view/registration_screen.dart';
 import 'package:aqvionai/features/auth/view_model/login_view_model.dart';
 import 'package:aqvionai/features/dashboard/view/dashboard_screen.dart';
@@ -152,8 +153,8 @@ class _ServerLoginScreenState extends ConsumerState<ServerLoginScreen> {
             ),
             const SizedBox(height: 26),
             _field(
-              label: "Username",
-              hint: "Enter username",
+              label: "Username or email",
+              hint: "Enter username or email",
               icon: Icons.person_outline,
               controller: usernameController,
               textInputAction: TextInputAction.next,
@@ -200,14 +201,14 @@ class _ServerLoginScreenState extends ConsumerState<ServerLoginScreen> {
               Icons.rocket_launch_outlined,
               "Start free trial",
               "For one person",
-              RegistrationType.freeTrial,
+              Plan.trial,
             ),
             const SizedBox(height: 10),
             _registerButton(
               Icons.apartment_rounded,
               "Register as Enterprise",
               "For companies and teams",
-              RegistrationType.enterprise,
+              Plan.enterprise,
             ),
             const SizedBox(height: 24),
             const Text(
@@ -274,7 +275,7 @@ class _ServerLoginScreenState extends ConsumerState<ServerLoginScreen> {
   }
 
   Widget _registerButton(
-      IconData icon, String title, String text, RegistrationType type) {
+      IconData icon, String title, String text, Plan type) {
     return OutlinedButton(
       onPressed: () => Navigator.push(
         context,

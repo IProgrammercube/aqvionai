@@ -23,7 +23,7 @@ class LoginViewModel extends Notifier<LoginState> {
     if (state.isLoading) return false;
     state = const LoginState(isLoading: true);
     if (username.trim().isEmpty || password.isEmpty) {
-      state = const LoginState(error: 'Enter your username and password');
+      state = const LoginState(error: 'Enter your username or email, and your password');
       return false;
     }
     try {

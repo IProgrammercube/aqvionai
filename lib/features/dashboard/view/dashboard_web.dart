@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'package:aqvionai/features/dashboard/view/dashboard_header.dart';
 import 'package:aqvionai/features/dashboard/view/dashboard_sidebar.dart';
-
-// import 'dashboard_header.dart';
 
 class DashboardWeb extends StatelessWidget {
   const DashboardWeb({super.key});
@@ -20,8 +19,7 @@ class DashboardWeb extends StatelessWidget {
           Expanded(
             child: Column(
               children: [
-                // Uncomment after creating DashboardHeader
-                // const DashboardHeader(),
+                const DashboardHeader(),
 
                 Expanded(
                   child: SingleChildScrollView(
@@ -32,6 +30,7 @@ class DashboardWeb extends StatelessWidget {
                         const Text(
                           "Dashboard",
                           style: TextStyle(
+                            color: Color(0xFF111827),
                             fontSize: 32,
                             fontWeight: FontWeight.bold,
                           ),
@@ -66,6 +65,7 @@ class DashboardWeb extends StatelessWidget {
                             child: Text(
                               "Dashboard Home",
                               style: TextStyle(
+                                color: Color(0xFF111827),
                                 fontSize: 28,
                                 fontWeight: FontWeight.bold,
                               ),

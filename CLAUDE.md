@@ -21,7 +21,7 @@ Aqvion AI ("DevOps Manager") is a Flutter app for managing cloud Linux servers o
 - Dart package: `aqvionai`. Dart SDK `^3.12.2`; developed with Flutter 3.44.2.
 - Platform folders: Android, iOS, macOS, Windows, Linux, web.
 - Architecture: feature-wise MVVM (see Architecture below). Packages: `flutter_riverpod` (state and dependencies), `freezed` and `json_serializable` (models and state), `dio` and `retrofit` (backend calls), `flutter_secure_storage` (login token), `shared_preferences` (known server identities), `dartssh2` (SSH and SFTP), `xterm` (terminal screen), `file_picker` (key files, upload, download). Exact versions are in `pubspec.lock`.
-- Backend: a separate Spring Boot project at `/Users/roshansinha/Desktop/Aqvionai-backend` providing login and saved servers. Its context, status and log are in its own `CLAUDE.md`.
+- Backend: a separate Spring Boot project at `/Users/roshansinha/Desktop/Aqvionai-backend` providing registration, login, saved servers and a web admin panel. Its context, status and log are in its own `CLAUDE.md`.
 - The app has no local database and no router package; screens use `Navigator.push`.
 
 ## Commands
@@ -58,6 +58,7 @@ lib/
     services/               services and logs of a server
     installer/              installs and uninstalls software on a server
     terminal/               SSH terminal
+    team/                   users and roles of an organisation
     workspace/              keeps the server screens open and switches between them
       model/                Freezed data classes
       data/                 Retrofit API and repository
@@ -87,15 +88,16 @@ A screen that works on servers uses `ServerTabs` (`servers/view/server_tabs.dart
 
 Server screens are not pushed on the app's navigator. Add the screen to `WorkKind`, `WorkspaceHost` and `WorkspaceBar`, and open it with `openWindow`, or with `workspaceProvider` when the server is known. Each has its own navigator and stays alive while hidden, until its last tab is closed.
 
-Flow: Splash -> Login -> Dashboard -> Terminal / File Manager / Server Activity / Services & Logs / Package Installer / Add Server.
+Flow: Splash -> Login -> Dashboard -> Terminal / File Manager / Server Activity / Services & Logs / Package Installer / Add Server / Users & Roles.
 
 ## Feature status
 
 | Feature | Status | Notes |
 |---|---|---|
 | Splash, responsive dashboard shell | Done | Dashboard shows no live data |
+| Dashboard header | Built, awaiting owner confirmation | Name, email, company, account type (Free trial, Enterprise, or No limits for accounts without a plan) and the days left of a trial |
 | App login | Built, awaiting owner confirmation | Token is kept in secure storage, so a valid login (1 hour) survives a restart, except in macOS development builds. Log out is in the sidebar and mobile drawer |
-| Free trial and Enterprise registration | Form only | One light page, opened from the login screen, where the user chooses Free trial or Company. Terms and Disclaimer can be read and must both be accepted. It checks what is entered, then says that registration opens soon: nothing is sent or saved. Database and logic come later, at the owner's request (2026-12-30) |
+| Free trial and Enterprise registration | Built, awaiting owner confirmation | One light page, opened from the login screen, where the user chooses Free trial or Company. Terms and Disclaimer can be read and must both be accepted. The backend creates the account and says whether the email address must be confirmed; for now it need not be, as the owner postponed email (2026-12-30). A company goes through three steps: details, email code (only a design, with Skip) and a plan: Alpha, Beta or Gamma. It must then be approved in the web admin panel. Login works with username or email. After the trial ends, connecting is refused, also with a hand-entered server. |
 | Backend | See its own `CLAUDE.md` | Login and saved servers APIs |
 | SSH connection with PEM key | Done | Owner confirmed on the AWS server, by hand and with a stored key (2026-12-27). Key auth only. Server identity is checked and remembered on each device |
 | Terminal | Done | Owner confirmed (2026-12-27). Interactive shell with a PTY, so `vi`, `top`, `sudo` and colours work. Right-click menu with copy, paste, select all and clear (new, awaiting owner confirmation). Tabs, each with its own connection to a saved or hand-entered server |
@@ -106,7 +108,8 @@ Flow: Splash -> Login -> Dashboard -> Terminal / File Manager / Server Activity 
 | Services & Logs | Done | Owner confirmed on the AWS server, which runs Red Hat Enterprise Linux 9 (2026-12-29). Choose a server, then see its services in tabs, failed ones first, updated every 5 seconds: filter, search, start, stop and restart. Live log of each service or the whole server, with search, errors only, copy and download, and the own log files of nginx, Apache, MySQL, MariaDB and Redis |
 | Package Installer | Built, awaiting owner confirmation | Choose a server, then install or uninstall Docker, Podman, Java, Node.js, Git, Nginx, MariaDB, PostgreSQL and Redis, with live steps and output. Checks system, rights, disk and memory first; can add 2 GB of swap on a chosen disk, free up disk space, choose a version (Docker, Java), choose a disk and folder (Docker's data, Java, Node.js) or run the user's own script. Sets `JAVA_HOME` and `PATH` for Java and shows where. A job runs on the server by itself, so it survives a lost connection |
 | Switching between server screens | Done | Owner confirmed (2026-12-29). Terminal, File Manager, Server Activity, Services & Logs and Package Installer stay open and connected while the user does something else. A bar at the bottom switches between them and Home. Back keeps a screen open; closing its last tab closes it. Logging out asks first |
-| Docker, Kubernetes, Deployments, Users & Roles, SSH Keys, Settings | Not started | Menu items only |
+| Users & Roles | Built, awaiting owner confirmation | For companies only. The admin (who registered the company) and sub-admins see the organisation's users and add or remove them. Roles: Sub-admin, Platform Engineer, Read-write User. Only the admin can add or remove sub-admins. Servers belong to the organisation: admin and sub-admins add and remove them, everyone in it can use them. No editing, groups or password change |
+| Docker, Kubernetes, Deployments, SSH Keys, Settings | Not started | Menu items only |
 
 The sidebar and the mobile drawer share one menu, `DashboardMenu`. Items marked "Soon" are not built and show a notice when tapped: when a feature is built, remove its tag and check its description. On mobile, the Servers, Activity, Files, Logs and Services cards and the Servers and Terminal items in the bottom navigation also work; the other cards have no tap handlers.
 
@@ -121,7 +124,7 @@ Requested by the user: file manager, full server activity view, SSH connectivity
 5. **Full terminal.** Built: interactive shell and tabs.
 6. **Later.** Docker, Kubernetes, deployments, users and roles.
 
-**Planned by the owner (2026-12-30): companies, roles, trials and a web panel.** Only the registration forms are built.
+**Planned by the owner (2026-12-30): companies, roles, trials and a web panel.** Built: registration, trial, approval of companies and a first web admin panel (`http://localhost:8080/admin`, in the backend project).
 
 - One app and one login form for everyone. Registration from the login screen, as a free-trial user or as a company (Enterprise).
 - The owner's side ("mentor" role) registers and controls organisations. Each has an admin and a sub-admin, who add users, groups, servers and keys. Users see only the servers of their groups and can't add servers.
@@ -138,8 +141,11 @@ Requested by the user: file manager, full server activity view, SSH connectivity
 - Compare S3 with AWS Secrets Manager before building.
 - Keep the encrypted key upload for servers whose key is not in S3.
 
+**Planned by the owner (2026-12-30): payment with Razorpay** for the company plans Alpha, Beta and Gamma. The choice is built and saved; payment is not. The backend must create the payment and check Razorpay's confirmation itself, never trust the app's word for it. Razorpay's Flutter package may not support desktop, so check that first; a payment page opened in the browser is the likely way there.
+
 ## Open decisions for the owner
 
+- Prices and benefits of Alpha, Beta and Gamma: those in `auth/view/company_steps.dart` are samples.
 - For keys from S3: one company bucket, or each customer's own bucket and AWS account.
 - Whether SSH runs directly from the app or through the backend. Through the backend, web can work, but the backend then handles server credentials and becomes a high-value target.
 
@@ -152,7 +158,15 @@ Requested by the user: file manager, full server activity view, SSH connectivity
 - Connecting to a saved server fetches its private key from the backend. It is held in memory only for connecting; never store or log it.
 
 **Registration**
-- "Start free trial" and "Register as Enterprise" are visible on the login screen but can't create an account yet. Connect them to the backend, or hide them, before giving the app to customers. The Terms and Conditions and the Disclaimer in `auth/view/legal_texts.dart` are drafts: a lawyer must check them, and the company's legal name and address, the law that applies, prices and a privacy policy are missing. When registration is built, store which version was accepted and when. The page promises 14 days, 2 servers, email confirmation and approval, which the backend must then keep.
+- Email addresses are not checked until the owner has entered the Microsoft 365 settings in the backend's `.env`. Do this before giving the app to customers. The Terms already say that the trial starts after confirming the email.
+- The plans' prices and limits are samples, marked as such on the page. Nothing is charged and no limit is applied. Groups and roles, a record of all actions and support are named there but don't exist yet.
+- The email code step can only be skipped, as no codes are sent.
+- Platform Engineer and Read-write User have the same rights for now; the owner has not said how they differ. Both can do everything on every server of the organisation, as there are no groups yet.
+- Users of a company receive the servers' keys in the app to connect. Someone who is removed may have kept a key, so replace the keys on the servers then.
+- Users added by an admin don't accept the Terms and Disclaimer themselves.
+- The page offers companies groups, which are not built. There is no upgrade or password reset by the user (only in the web admin panel) either.
+- Connecting to a hand-entered server asks the backend whether the plan is active, so it needs the backend. A changed copy of the app could skip this check; saved servers are safe from that, as the backend holds their keys.
+- The Terms and Conditions and the Disclaimer in `auth/view/legal_texts.dart` are drafts: a lawyer must check them, and the company's legal name and address, the law that applies, prices and a privacy policy are missing. The accepted version is stored with each account: change `termsVersion` there, and in the admin panel's `app.js`, whenever a text changes.
 
 **Terminal limits**
 - `xterm` was last released in February 2024. If a Flutter upgrade breaks it, look for a maintained fork.
@@ -203,7 +217,7 @@ Requested by the user: file manager, full server activity view, SSH connectivity
 
 **Dashboard**
 - On mobile, the Terminal card and "More" in the bottom navigation do nothing when tapped.
-- Heading text on the dashboard is nearly invisible: the app theme is dark, so its default text is light, but the page and cards behind it are light.
+- The app theme is dark but the dashboard is light, so text on it needs its own dark colour. On mobile, the cards and the bottom navigation are dark.
 
 **Platform and tests**
 - Web: the SSH code uses `dart:io` files and raw TCP sockets, which browsers do not support. A web version needs a backend or WebSocket proxy.
@@ -243,6 +257,46 @@ Usual order: architect -> backend -> frontend -> tester -> VAPT -> owner confirm
 ## Change log
 
 Newest first. App only; backend entries are in the backend's `CLAUDE.md`. Older entries name the file paths used at the time.
+
+### 2026-12-30 04:58 IST: Users & Roles for companies
+- **Done:** As the owner asked, a company's admin and sub-admins add users with a role, and add servers for the whole organisation. "Users & Roles" in the menu is now a screen; the form shows the organisation the user will belong to. Users with other roles see the servers without Add or Remove. The dashboard header shows the role. "Company name" in the registration is now "Organisation name". Free trials are unchanged.
+- **Files created:** in `lib/features/team/`: `model/team_member.dart` and `data/team_api.dart` with their generated files, `data/team_repository.dart`, `view_model/team_view_model.dart`, `view/team_screen.dart`, `view/add_member_dialog.dart`; `test/features/team/team_test.dart`
+- **Files changed:** in `lib/features/`: `auth/model/registration.dart` and its generated files, `auth/view/registration_screen.dart`, `dashboard/view/dashboard_header.dart`, `dashboard/view/dashboard_sidebar.dart`, `servers/view/server_card.dart`, `servers/view/server_list_screen.dart`; `test/features/auth/registration_test.dart`, `test/support/test_app.dart`, `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** `flutter analyze` has no issues; 132 of 132 tests pass; pictures of the new screen and form at computer and phone sizes, before the form's background became white. **Not verified:** the running macOS app, which was not rebuilt; Android, iOS and Windows.
+
+### 2026-12-30 04:41 IST: Email code and plan steps for companies
+- **Done:** As the owner asked, registering a company continues with an email code page, which can be skipped for now, and a page with three sample plans, Alpha, Beta and Gamma. The account is created at the end, with the chosen plan; going back keeps what was entered. The free trial is unchanged. Razorpay comes later.
+- **Files created:** `lib/features/auth/view/company_steps.dart`
+- **Files changed:** `lib/features/auth/view/registration_screen.dart`, `lib/features/auth/model/registration.dart` and its generated files, `test/features/auth/registration_test.dart`, `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** `flutter analyze` has no issues; 128 of 128 tests pass; pictures of both pages at computer and phone sizes. **Not verified:** the running macOS app, which was not rebuilt; Android, iOS and Windows.
+
+### 2026-12-30 04:37 IST: Dashboard header with name and account type
+- **Done:** As the owner asked, the dashboard shows who is signed in and the account type, on wide and mobile layouts, plus the company and the days left of a trial. If the account can't be loaded, it offers a retry. The dashboard's headings, nearly invisible before, are now dark.
+- **Files created:** `lib/features/dashboard/view/dashboard_header.dart`, `lib/features/auth/view_model/account_provider.dart`
+- **Files changed:** `lib/features/dashboard/view/dashboard_web.dart`, `lib/features/dashboard/view/dashboard_mobile.dart`, `lib/features/auth/model/registration.dart` and its generated files, `test/features/dashboard/dashboard_menu_test.dart`, `test/features/auth/auth_test.dart`, `test/support/test_app.dart`, `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** `flutter analyze` has no issues; 125 of 125 tests pass; pictures with sample accounts at computer and phone sizes. **Not verified:** the running macOS app, which was not rebuilt; Android, iOS and Windows.
+
+### 2026-12-30 04:26 IST: Any password in the registration for now
+- **Done:** As the owner asked, the registration page only needs some password, entered twice. The backend decides how long it must be: any length on this computer, 12 characters elsewhere.
+- **Files created / deleted:** none
+- **Files changed:** `lib/features/auth/view/registration_screen.dart`, `test/features/auth/registration_test.dart`, `CLAUDE.md`
+- **Verified:** `flutter analyze` has no issues; 118 of 118 tests pass. **Not verified:** the running macOS app, which was not rebuilt; Android, iOS and Windows.
+
+### 2026-12-30 04:23 IST: Registration works without email for now
+- **Done:** After registering, the app says that the account is ready, or that the company waits for approval, and leads back to login. If the backend requires confirmation, it shows the earlier "Confirm your email" page.
+- **Files created / deleted:** none
+- **Files changed:** in `lib/features/auth/`: `model/registration.dart`, `data/auth_api.dart`, `view_model/registration_view_model.dart` and their generated files, `data/auth_repository.dart`, `view/registration_screen.dart`; `test/features/auth/registration_test.dart`, `test/support/test_app.dart`, `CLAUDE.md`
+- **Verified:** `flutter analyze` has no issues; 118 of 118 tests pass. **Not verified:** the running macOS app, which was not rebuilt; Android, iOS and Windows.
+
+### 2026-12-30 04:13 IST: Registration connected to the backend
+- **Done:** "Start free trial" and "Register as Enterprise" now create accounts, then show what to do next, with a button for a new link. Login accepts username or email. When a trial has ended, the terminal also refuses servers entered by hand. The web admin panel that the owner asked for is in the backend project; see its log.
+- **Files created:** in `lib/features/auth/`: `model/registration.dart`, `view_model/registration_view_model.dart` and their generated files, `view_model/plan_check.dart`
+- **Files changed:** in `lib/features/auth/`: `data/auth_api.dart` and its generated file, `data/auth_repository.dart`, `view/legal_texts.dart`, `view/registration_screen.dart`, `view/server_login_screen.dart`, `view_model/login_view_model.dart`; `lib/features/terminal/view_model/terminal_view_model.dart`; `test/features/auth/registration_test.dart`, `test/features/terminal/terminal_test.dart`, `test/support/test_app.dart`, `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** `flutter analyze` has no issues; 116 of 116 tests pass; the app's own network code registered, asked for a new link and logged in on the real backend, with throwaway accounts. **Not verified:** the running macOS app, which was not rebuilt; Android, iOS and Windows.
 
 ### 2026-12-30 03:40 IST: Terms and Disclaimer in the registration
 - **Done:** As the owner asked, registering needs two acceptances: Terms and Conditions, and Disclaimer. Each name opens the full text, where it can also be accepted. Free trial and Company have partly different texts, so switching between them clears both acceptances. The texts are drafts.

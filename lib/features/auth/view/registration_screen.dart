@@ -1,27 +1,31 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:aqvionai/features/auth/model/registration.dart';
+import 'package:aqvionai/features/auth/view/company_steps.dart';
 import 'package:aqvionai/features/auth/view/countries.dart';
 import 'package:aqvionai/features/auth/view/legal_texts.dart';
+import 'package:aqvionai/features/auth/view_model/registration_view_model.dart';
 import 'package:aqvionai/features/servers/view/servers_theme.dart';
 
-enum RegistrationType { freeTrial, enterprise }
+/// The steps of a company. A free trial has only the details.
+enum _Step { details, emailCode, tier }
 
 const _teamSizes = ["1 to 10", "11 to 50", "51 to 200", "More than 200"];
-const _minPasswordLength = 12;
 
-/// Registration for a free trial or a company. The backend has no
-/// registration yet, so the form is only checked: nothing is sent or saved.
-class RegistrationScreen extends StatefulWidget {
+/// Registration for a free trial or a company. The backend decides whether the
+/// email address must be confirmed first. A company also needs approval.
+class RegistrationScreen extends ConsumerStatefulWidget {
   const RegistrationScreen({super.key, required this.type});
 
   /// The choice selected at first; it can be changed on the page.
-  final RegistrationType type;
+  final Plan type;
 
   @override
-  State<RegistrationScreen> createState() => _RegistrationScreenState();
+  ConsumerState<RegistrationScreen> createState() => _RegistrationScreenState();
 }
 
-class _RegistrationScreenState extends State<RegistrationScreen> {
+class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
   final _formKey = GlobalKey<FormState>();
   final _company = TextEditingController();
   final _website = TextEditingController();
@@ -30,13 +34,15 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
   final _password = TextEditingController();
   final _repeatPassword = TextEditingController();
 
-  late RegistrationType _type = widget.type;
+  late Plan _type = widget.type;
   String? _teamSize;
   String? _country;
+  Tier? _tier;
+  _Step _step = _Step.details;
   bool _termsAccepted = false;
   bool _disclaimerAccepted = false;
 
-  bool get _isCompany => _type == RegistrationType.enterprise;
+  bool get _isCompany => _type == Plan.enterprise;
 
   @override
   void dispose() {
@@ -53,7 +59,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
     super.dispose();
   }
 
-  void _choose(RegistrationType type) {
+  void _choose(Plan type) {
     if (type == _type) return;
     setState(() {
       _type = type;
@@ -63,27 +69,28 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
     });
   }
 
-  void _submit() {
+  void _continue() {
     if (!_formKey.currentState!.validate()) return;
-    showDialog<void>(
-      context: context,
-      builder: (context) => Theme(
-        data: serversTheme,
-        child: AlertDialog(
-          title: const Text("Registration opens soon"),
-          content: const Text(
-            "Your details are complete, but registration isn't available yet. "
-            "Nothing was sent or saved.",
+    _isCompany ? _goTo(_Step.emailCode) : _register();
+  }
+
+  void _goTo(_Step step) => setState(() => _step = step);
+
+  void _register() {
+    ref.read(registrationViewModelProvider.notifier).register(
+          RegistrationRequest(
+            plan: _type,
+            name: _name.text.trim(),
+            email: _email.text.trim(),
+            password: _password.text,
+            termsVersion: termsVersion,
+            companyName: _isCompany ? _company.text.trim() : null,
+            website: _isCompany ? _website.text.trim() : null,
+            teamSize: _isCompany ? _teamSize : null,
+            country: _isCompany ? _country : null,
+            tier: _isCompany ? _tier : null,
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text("OK"),
-            ),
-          ],
-        ),
-      ),
-    );
+        );
   }
 
   FormFieldValidator<String> _required(String message) =>
@@ -97,17 +104,24 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
   @override
   Widget build(BuildContext context) {
     final isWide = MediaQuery.sizeOf(context).width >= 900;
+    final state = ref.watch(registrationViewModelProvider);
     return Theme(
       data: serversTheme,
       child: Scaffold(
         body: SafeArea(
           child: SingleChildScrollView(
+            // Each step starts at the top.
+            key: ValueKey(_step),
             padding: EdgeInsets.symmetric(
                 horizontal: isWide ? 32 : 16, vertical: isWide ? 32 : 16),
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 980),
-                child: Form(key: _formKey, child: _page()),
+                child: state.registeredEmail == null
+                    ? _currentStep(state)
+                    : state.confirmationRequired
+                        ? _confirmEmail(state)
+                        : _accountCreated(state),
               ),
             ),
           ),
@@ -116,7 +130,113 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
     );
   }
 
-  Widget _page() {
+  Widget _currentStep(RegistrationState state) => switch (_step) {
+        _Step.details => Form(key: _formKey, child: _page(state)),
+        _Step.emailCode => _withHeader(EmailCodeStep(
+            email: _email.text.trim(),
+            onBack: () => _goTo(_Step.details),
+            onSkip: () => _goTo(_Step.tier),
+          )),
+        _Step.tier => _withHeader(TierStep(
+            selected: _tier,
+            onSelected: (tier) => setState(() => _tier = tier),
+            onBack: () => _goTo(_Step.emailCode),
+            onFinish: _register,
+            isLoading: state.isLoading,
+            error: state.error,
+          )),
+      };
+
+  Widget _withHeader(Widget step) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 22,
+        children: [_header(), step],
+      );
+
+  Widget _accountCreated(RegistrationState state) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 16,
+        children: [
+          _header(),
+          _Section(
+            title: _isCompany ? "Registration received" : "Your account is ready",
+            children: [
+              Text(
+                _isCompany
+                    ? "We now check your company. Once it is approved, log in "
+                        "with ${state.registeredEmail}. Nothing has been "
+                        "charged."
+                    : "Your 14-day trial has started. Log in with "
+                        "${state.registeredEmail} and your password.",
+                style: const TextStyle(
+                    color: serversText, fontSize: 14.5, height: 1.5),
+              ),
+              const Text(
+                "If this address already had an account, nothing has changed: "
+                "use its earlier password.",
+                style: TextStyle(color: serversMutedText, fontSize: 13.5),
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: FilledButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text("Go to login"),
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
+
+  Widget _confirmEmail(RegistrationState state) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 16,
+        children: [
+          _header(),
+          _Section(
+            title: "Confirm your email",
+            children: [
+              Text(
+                "Open the link we send to ${state.registeredEmail}. It works "
+                "for 24 hours. ${_isCompany ? "We then check your company, and "
+                    "you can log in once it is approved." : "Your 14-day trial "
+                    "starts then, and you can log in with your email."}",
+                style: const TextStyle(
+                    color: serversText, fontSize: 14.5, height: 1.5),
+              ),
+              const Text(
+                "No link? Check your spam folder. If you already have an "
+                "account with this address, just log in.",
+                style: TextStyle(color: serversMutedText, fontSize: 13.5),
+              ),
+              if (state.linkRenewed)
+                const Text(
+                  "A new link was requested. Older links no longer work.",
+                  style: TextStyle(color: Color(0xFF15803D), fontSize: 13.5),
+                ),
+              if (state.error case final error?) _errorText(error),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton(
+                  onPressed: state.isLoading
+                      ? null
+                      : ref
+                          .read(registrationViewModelProvider.notifier)
+                          .resendLink,
+                  child: const Text("Send a new link"),
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
+
+  Widget _errorText(String error) => Text(
+        error,
+        style: TextStyle(color: serversTheme.colorScheme.error, fontSize: 13.5),
+      );
+
+  Widget _page(RegistrationState state) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -135,18 +255,18 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
         const SizedBox(height: 20),
         _Pair(
           _choice(
-            RegistrationType.freeTrial,
+            Plan.trial,
             icon: Icons.rocket_launch_outlined,
             title: "Free trial",
             subtitle: "For one person",
             points: const [
               "14 days, up to 2 servers",
               "You add your own servers and keys",
-              "Starts after confirming your email",
+              "Starts when your account is ready",
             ],
           ),
           _choice(
-            RegistrationType.enterprise,
+            Plan.enterprise,
             icon: Icons.apartment_rounded,
             title: "Company",
             subtitle: "For teams",
@@ -186,13 +306,18 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
               ],
             ),
             FilledButton(
-              onPressed: _submit,
+              onPressed: state.isLoading ? null : _continue,
               style: FilledButton.styleFrom(
                   padding: const EdgeInsets.symmetric(horizontal: 22)),
-              child: Text(_isCompany ? "Send registration" : "Start free trial"),
+              child: Text(_isCompany ? "Continue" : "Start free trial"),
             ),
           ],
         ),
+        if (state.error case final error?)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: _errorText(error),
+          ),
       ],
     );
   }
@@ -218,7 +343,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
       );
 
   Widget _choice(
-    RegistrationType type, {
+    Plan type, {
     required IconData icon,
     required String title,
     required String subtitle,
@@ -313,9 +438,9 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
         title: "Company",
         children: [
           _Pair(
-            _field("Company name", _company, "Enter company name",
+            _field("Organisation name", _company, "Enter organisation name",
                 Icons.apartment_rounded,
-                validator: _required("Enter the company name")),
+                validator: _required("Enter the organisation name")),
             _field("Website (optional)", _website, "company.com",
                 Icons.public_rounded,
                 keyboardType: TextInputType.url),
@@ -379,12 +504,10 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
               "Password",
               _PasswordField(
                 controller: _password,
-                decoration: _decoration("Enter password", Icons.lock_outline)
-                    .copyWith(
-                        helperText: "At least $_minPasswordLength characters"),
-                validator: (value) => (value ?? "").length < _minPasswordLength
-                    ? "Use at least $_minPasswordLength characters"
-                    : null,
+                decoration: _decoration("Enter password", Icons.lock_outline),
+                // The backend decides how long it must be.
+                validator: (value) =>
+                    (value ?? "").isEmpty ? "Enter a password" : null,
               ),
             ),
             _Labelled(

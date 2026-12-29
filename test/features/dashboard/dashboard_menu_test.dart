@@ -62,4 +62,65 @@ void main() {
     expect(inMenu('Settings'), findsOneWidget);
     expect(inMenu('Log out'), findsOneWidget);
   });
+
+  for (final size in const [Size(1248, 746), Size(320, 640)]) {
+    Future<void> showAccount(
+        WidgetTester tester, Map<String, dynamic> account) async {
+      useScreenSize(tester, size);
+      backend.account = account;
+      await showSettled(tester, const DashboardScreen());
+    }
+
+    String endIn(Duration time) =>
+        DateTime.now().add(time).toUtc().toIso8601String();
+
+    testWidgets('header shows a trial with its days left at $size',
+        (tester) async {
+      await showAccount(tester, {
+        'username': 'amit@mail.example',
+        'name': 'Amit Verma',
+        'plan': 'TRIAL',
+        'expiresAt': endIn(const Duration(days: 13, hours: 5)),
+      });
+      expect(find.text('Amit Verma'), findsOneWidget);
+      expect(find.text('amit@mail.example'), findsOneWidget);
+      expect(find.text('Free trial'), findsOneWidget);
+      expect(find.text('14 days left'), findsOneWidget);
+    });
+
+    testWidgets('header shows the last day and the end at $size',
+        (tester) async {
+      await showAccount(tester,
+          {'plan': 'TRIAL', 'expiresAt': endIn(const Duration(hours: 3))});
+      expect(find.text('Last day'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      backend.planActive = false;
+      await showAccount(tester,
+          {'plan': 'TRIAL', 'expiresAt': endIn(const Duration(hours: -3))});
+      expect(find.text('Ended'), findsOneWidget);
+    });
+
+    testWidgets('header shows a company at $size', (tester) async {
+      await showAccount(tester, {
+        'username': 'priya@a-company-with-a-long-name.example',
+        'name': 'Priya Sharma',
+        'plan': 'ENTERPRISE',
+        'company': 'My Company',
+      });
+      expect(find.text('Enterprise'), findsOneWidget);
+      expect(find.textContaining('My Company · priya@'), findsOneWidget);
+      expect(find.textContaining('left'), findsNothing);
+    });
+  }
+
+  testWidgets('header offers a retry, and shows an account without a plan',
+      (tester) async {
+    useScreenSize(tester, const Size(1248, 746));
+    backend.offline = true;
+    await showSettled(tester, const DashboardScreen());
+    backend.offline = false;
+    await tapAndSettle(tester, find.text('Try again'));
+    expect(find.text('admin'), findsOneWidget);
+    expect(find.text('No limits'), findsOneWidget);
+  });
 }
