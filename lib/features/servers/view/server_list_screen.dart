@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aqvionai/core/network/api_exception.dart';
 import 'package:aqvionai/core/widgets/messages.dart';
+import 'package:aqvionai/features/access/view/request_access_dialog.dart';
 import 'package:aqvionai/features/auth/view_model/account_provider.dart';
 import 'package:aqvionai/features/servers/model/saved_server.dart';
 import 'package:aqvionai/features/servers/view/add_server_screen.dart';
@@ -62,6 +63,17 @@ class _ServerListScreenState extends ConsumerState<ServerListScreen> {
 
   void _work(WorkKind kind, SavedServer server) =>
       ref.read(workspaceProvider.notifier).open(kind, server: server);
+
+  Future<void> _requestAccess(SavedServer server) async {
+    final sent = await showDialog<bool>(
+      context: context,
+      builder: (_) => Theme(
+        data: serversTheme,
+        child: RequestAccessDialog(server: server),
+      ),
+    );
+    if (sent == true && mounted) await _viewModel.refresh();
+  }
 
   Future<void> _delete(SavedServer server) async {
     final isShared = ref.read(accountProvider).value?.role != null;
@@ -220,6 +232,7 @@ class _ServerListScreenState extends ConsumerState<ServerListScreen> {
           onActivity: () => _work(WorkKind.activity, server),
           onFiles: () => _work(WorkKind.files, server),
           onServices: () => _work(WorkKind.services, server),
+          onRequestAccess: () => _requestAccess(server),
           onRemove: canManage ? () => _delete(server) : null,
         ),
       if (canManage) AddServerCard(onTap: _addServer),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:aqvionai/features/access/view/access_bell.dart';
 import 'package:aqvionai/features/auth/model/registration.dart';
 import 'package:aqvionai/features/auth/view_model/account_provider.dart';
 
@@ -103,9 +104,11 @@ class DashboardHeader extends ConsumerWidget {
           ],
         ),
         Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 8,
           runSpacing: 8,
           children: [
+            if (account.canManageUsers) const AccessBell(),
             switch (account.plan) {
               Plan.trial => const _Tag("Free trial", _blue),
               Plan.enterprise => const _Tag("Enterprise", _indigo),

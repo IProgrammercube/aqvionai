@@ -58,6 +58,7 @@ lib/
     services/               services and logs of a server
     installer/              installs and uninstalls software on a server
     terminal/               SSH terminal
+    access/                 requests of users for access to servers, bell and approval
     team/                   users and roles of an organisation
     workspace/              keeps the server screens open and switches between them
       model/                Freezed data classes
@@ -108,7 +109,8 @@ Flow: Splash -> Login -> Dashboard -> Terminal / File Manager / Server Activity 
 | Services & Logs | Done | Owner confirmed on the AWS server, which runs Red Hat Enterprise Linux 9 (2026-12-29). Choose a server, then see its services in tabs, failed ones first, updated every 5 seconds: filter, search, start, stop and restart. Live log of each service or the whole server, with search, errors only, copy and download, and the own log files of nginx, Apache, MySQL, MariaDB and Redis |
 | Package Installer | Built, awaiting owner confirmation | Choose a server, then install or uninstall Docker, Podman, Java, Node.js, Git, Nginx, MariaDB, PostgreSQL and Redis, with live steps and output. Checks system, rights, disk and memory first; can add 2 GB of swap on a chosen disk, free up disk space, choose a version (Docker, Java), choose a disk and folder (Docker's data, Java, Node.js) or run the user's own script. Sets `JAVA_HOME` and `PATH` for Java and shows where. A job runs on the server by itself, so it survives a lost connection |
 | Switching between server screens | Done | Owner confirmed (2026-12-29). Terminal, File Manager, Server Activity, Services & Logs and Package Installer stay open and connected while the user does something else. A bar at the bottom switches between them and Home. Back keeps a screen open; closing its last tab closes it. Logging out asks first |
-| Users & Roles | Built, awaiting owner confirmation | For companies only. The admin (who registered the company) and sub-admins see the organisation's users and add or remove them. Roles: Sub-admin, Platform Engineer, Read-write User. Only the admin can add or remove sub-admins. Servers belong to the organisation: admin and sub-admins add and remove them, everyone in it can use them. No editing, groups or password change |
+| Users & Roles | Built, awaiting owner confirmation | For companies only. The admin (who registered the company) and sub-admins see the organisation's users and add or remove them. Roles: Sub-admin, Platform Engineer, Read-write User. Only the admin can add or remove sub-admins. Servers belong to the organisation: admin and sub-admins add and remove them, the others see them and need approval to connect. No editing, groups or password change |
+| Access requests | Built, awaiting owner confirmation | A Platform Engineer or Read-write User sees the servers but can't connect. They ask with server name, project name and reason. Admin and sub-admins see a bell with the number waiting in the dashboard header (checked every 30 seconds), and approve, disapprove or take access away again. Direct SSH is hidden from a user until one server is approved. Accounts without a company role, such as the owner's `admin` and free trials, are not affected |
 | Docker, Kubernetes, Deployments, SSH Keys, Settings | Not started | Menu items only |
 
 The sidebar and the mobile drawer share one menu, `DashboardMenu`. Items marked "Soon" are not built and show a notice when tapped: when a feature is built, remove its tag and check its description. On mobile, the Servers, Activity, Files, Logs and Services cards and the Servers and Terminal items in the bottom navigation also work; the other cards have no tap handlers.
@@ -143,6 +145,8 @@ Requested by the user: file manager, full server activity view, SSH connectivity
 
 **Planned by the owner (2026-12-30): payment with Razorpay** for the company plans Alpha, Beta and Gamma. The choice is built and saved; payment is not. The backend must create the payment and check Razorpay's confirmation itself, never trust the app's word for it. Razorpay's Flutter package may not support desktop, so check that first; a payment page opened in the browser is the likely way there.
 
+**Decided by the owner (2026-12-30):** the account `admin` in the app is the ultimate user: it keeps every option, and no approval or role rule applies to it. Everything for organisations goes in the Flutter app; they get no access to the web panel, which may be considered later.
+
 ## Open decisions for the owner
 
 - Prices and benefits of Alpha, Beta and Gamma: those in `auth/view/company_steps.dart` are samples.
@@ -152,7 +156,8 @@ Requested by the user: file manager, full server activity view, SSH connectivity
 ## Known issues
 
 **Security**
-- `assets/aws-server.pem` is a private key committed to git (since `29023e9`), present on all remote branches, and bundled into every app build. Replace the key on the server first, then remove the file and purge it from git history. Never read out or copy its contents. `.gitignore` has no rule for `.pem` or `.env` files yet.
+- **Urgent (2026-12-30):** the GitHub repository `IProgrammercube/aqvionai` opens without login, so it is public, and with it the key below.
+- `assets/aws-server.pem`, a private key, was committed to git in `29023e9` and is still in the history and on all remote branches. It was deleted from the project on 2026-12-30, which is not committed yet, and `.gitignore` now skips `.pem` files. Still to do, in this order: replace the key on the server, then purge it from git history (needs the owner's clear yes). Never read out or copy its contents. Builds made before still contain it: run `flutter clean` and don't hand them out. `.gitignore` has no rule for `.env` files yet.
 - The app talks to the backend over plain HTTP by default, and private keys are sent over it when adding or connecting to a server. Use HTTPS before saving keys from another device, such as a phone.
 - Server identities are trusted on first connection, so an attack during the very first connection would not be noticed. Identities are public and kept in the app's settings, not in secure storage.
 - Connecting to a saved server fetches its private key from the backend. It is held in memory only for connecting; never store or log it.
@@ -161,8 +166,10 @@ Requested by the user: file manager, full server activity view, SSH connectivity
 - Email addresses are not checked until the owner has entered the Microsoft 365 settings in the backend's `.env`. Do this before giving the app to customers. The Terms already say that the trial starts after confirming the email.
 - The plans' prices and limits are samples, marked as such on the page. Nothing is charged and no limit is applied. Groups and roles, a record of all actions and support are named there but don't exist yet.
 - The email code step can only be skipped, as no codes are sent.
-- Platform Engineer and Read-write User have the same rights for now; the owner has not said how they differ. Both can do everything on every server of the organisation, as there are no groups yet.
-- Users of a company receive the servers' keys in the app to connect. Someone who is removed may have kept a key, so replace the keys on the servers then.
+- Platform Engineer and Read-write User have the same rights for now; the owner has not said how they differ. Both can do everything on a server once approved. There are no groups.
+- Once approved, a user receives the server's key in the app to connect. Someone whose access was taken away may have kept it, so replace the key on the server then. Connections that are open at that moment stay open.
+- The app hides direct SSH until an approval, but can't prevent it: whoever has an own key can use any other SSH program.
+- An approval has no end date. The user is not told about the decision; Server List shows it after a refresh. The bell shows only inside the app.
 - Users added by an admin don't accept the Terms and Disclaimer themselves.
 - The page offers companies groups, which are not built. There is no upgrade or password reset by the user (only in the web admin panel) either.
 - Connecting to a hand-entered server asks the backend whether the plan is active, so it needs the backend. A changed copy of the app could skip this check; saved servers are safe from that, as the backend holds their keys.
@@ -257,6 +264,32 @@ Usual order: architect -> backend -> frontend -> tester -> VAPT -> owner confirm
 ## Change log
 
 Newest first. App only; backend entries are in the backend's `CLAUDE.md`. Older entries name the file paths used at the time.
+
+### 2026-12-30 05:44 IST: Old AWS key removed from the project
+- **Done:** At the owner's request, deleted the private key file, which no code used, and made git skip `.pem` files. Not committed or pushed, so GitHub still has the key, and the server may still accept it.
+- **Files created:** none
+- **Files changed:** `.gitignore`, `CLAUDE.md`
+- **Files deleted:** `assets/aws-server.pem`
+- **Verified:** `flutter analyze` has no issues; 141 of 141 tests pass. **Not verified:** a new build of the app; older builds in `build/` still contain the key.
+
+### 2026-12-30 05:41 IST: Checked where the old AWS key is
+- **Done:** Found that the GitHub repository is public, and that the key is in all five of its branches. No code in the app uses the file; it is bundled because `pubspec.yaml` includes the whole `assets/` folder. The key was not opened, and nothing was removed yet.
+- **Files created / deleted:** none
+- **Files changed:** `CLAUDE.md`
+- **Verified:** the repository's page answers without login. **Not verified:** whether the key still opens the AWS server.
+
+### 2026-12-30 05:30 IST: Direct SSH for sub-admins checked
+- **Done:** The owner confirmed that a company's admin and sub-admins have the direct SSH terminal. It was already built so; the test now covers sub-admins too. No app code changed.
+- **Files created / deleted:** none
+- **Files changed:** `test/features/access/access_test.dart`, `CLAUDE.md`
+- **Verified:** 9 of 9 access tests pass. **Not verified:** the other tests were not run again, as no app code changed; the running macOS app.
+
+### 2026-12-30 05:28 IST: Access to servers only after approval
+- **Done:** As the owner asked, users of a company see the servers but connect only after an admin or sub-admin approves their request; see Feature status. All tools that ask for a server show locked ones as such. The terminal asks such users for a server first and offers "Another server" only once one is approved. `admin` keeps all options. Looking for new requests stops when the login has run out, so it never closes open terminals.
+- **Files created:** in `lib/features/access/`: `model/access_request.dart` and `data/access_api.dart` with their generated files, `data/access_repository.dart`, `view_model/access_requests_view_model.dart`, and in `view/`: `access_bell.dart`, `access_requests_screen.dart`, `request_access_dialog.dart`; `lib/features/servers/view_model/manual_connection_check.dart`, `test/features/access/access_test.dart`
+- **Files changed:** `lib/core/storage/session_store.dart`; in `lib/features/`: `auth/view_model/plan_check.dart`, `dashboard/view/dashboard_header.dart`, `servers/model/saved_server.dart` and its generated files, `servers/view/server_card.dart`, `servers/view/server_list_screen.dart`, `servers/view/server_picker_dialog.dart`, `terminal/view_model/terminal_view_model.dart`, `workspace/view/open_window.dart`; `test/support/test_app.dart`, `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** `flutter analyze` has no issues; 140 of 140 tests pass, including that an account without a role keeps every option; pictures of the screens. **Not verified:** the running macOS app, which was not rebuilt; a real server; Android, iOS and Windows.
 
 ### 2026-12-30 04:58 IST: Users & Roles for companies
 - **Done:** As the owner asked, a company's admin and sub-admins add users with a role, and add servers for the whole organisation. "Users & Roles" in the menu is now a screen; the form shows the organisation the user will belong to. Users with other roles see the servers without Add or Remove. The dashboard header shows the role. "Company name" in the registration is now "Organisation name". Free trials are unchanged.

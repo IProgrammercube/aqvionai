@@ -21,8 +21,12 @@ class SessionStore {
   final _expired = StreamController<void>.broadcast();
 
   String? _token;
+  DateTime? _expiresAt;
 
   String? get token => _token;
+
+  /// Whether the login's time is over, by this device's clock.
+  bool get hasRunOut => _expiresAt?.isBefore(DateTime.now()) ?? false;
 
   /// Fires when the backend rejects the current token.
   Stream<void> get onExpired => _expired.stream;
@@ -38,6 +42,7 @@ class SessionStore {
           expiresAt != null &&
           expiresAt.isAfter(DateTime.now())) {
         _token = token;
+        _expiresAt = expiresAt;
         return true;
       }
     } catch (e) {
@@ -50,8 +55,9 @@ class SessionStore {
 
   Future<void> save(String token, Duration lifetime) async {
     _token = token;
+    final end = _expiresAt = DateTime.now().add(lifetime);
     if (!persistent) return;
-    final expiresAt = DateTime.now().add(lifetime).toUtc().toIso8601String();
+    final expiresAt = end.toUtc().toIso8601String();
     try {
       await _storage.write(key: _tokenKey, value: token);
       await _storage.write(key: _expiresAtKey, value: expiresAt);
@@ -62,6 +68,7 @@ class SessionStore {
 
   Future<void> clear() async {
     _token = null;
+    _expiresAt = null;
     if (!persistent) return;
     for (final key in [_tokenKey, _expiresAtKey]) {
       try {

@@ -21,6 +21,9 @@ _SavedServer _$SavedServerFromJson(Map<String, dynamic> json) => _SavedServer(
   cloudRegion: json['cloudRegion'] as String?,
   cloudInstanceId: json['cloudInstanceId'] as String?,
   sshKeyName: json['sshKeyName'] as String?,
+  access:
+      $enumDecodeNullable(_$ServerAccessEnumMap, json['access']) ??
+      ServerAccess.approved,
 );
 
 Map<String, dynamic> _$SavedServerToJson(_SavedServer instance) =>
@@ -36,3 +39,10 @@ Map<String, dynamic> _$SavedServerToJson(_SavedServer instance) =>
       'cloudRegion': instance.cloudRegion,
       'cloudInstanceId': instance.cloudInstanceId,
     };
+
+const _$ServerAccessEnumMap = {
+  ServerAccess.none: 'NONE',
+  ServerAccess.pending: 'PENDING',
+  ServerAccess.approved: 'APPROVED',
+  ServerAccess.declined: 'DECLINED',
+};

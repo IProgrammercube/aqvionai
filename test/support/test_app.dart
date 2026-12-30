@@ -38,6 +38,9 @@ class FakeBackend implements HttpClientAdapter {
   /// The users of the organisation.
   final List<Map<String, dynamic>> team = [];
 
+  /// Requests for access to servers.
+  final List<Map<String, dynamic>> accessRequests = [];
+
   /// Details added to the signed-in user's account.
   Map<String, dynamic> account = {};
 
@@ -72,6 +75,29 @@ class FakeBackend implements HttpClientAdapter {
     }
     authorization.add(options.headers['Authorization'] as String?);
     if (sessionExpired) return ResponseBody.fromString('', 401);
+    if (options.path.contains('/access-requests')) {
+      if (options.method == 'GET') return _json(accessRequests);
+      final parts = options.path.split('/');
+      if (parts.last == 'access-requests') {
+        final server = servers
+            .singleWhere((s) => '${s['id']}' == parts[parts.length - 2]);
+        server['access'] = 'PENDING';
+        accessRequests.add({
+          'id': accessRequests.length + 1,
+          'userName': account['name'],
+          'userEmail': account['username'],
+          'serverName': server['name'],
+          ...body as Map<String, dynamic>,
+          'status': 'PENDING',
+          'requestedAt': '2026-12-30T10:00:00Z',
+        });
+        return ResponseBody.fromString('', 201);
+      }
+      accessRequests.singleWhere(
+              (r) => '${r['id']}' == parts[parts.length - 2])['status'] =
+          parts.last == 'approve' ? 'APPROVED' : 'DECLINED';
+      return ResponseBody.fromString('', 204);
+    }
     if (options.path.contains('/team')) {
       switch (options.method) {
         case 'POST':

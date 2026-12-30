@@ -15,6 +15,7 @@ class ServerCard extends StatelessWidget {
     required this.onActivity,
     required this.onFiles,
     required this.onServices,
+    required this.onRequestAccess,
     this.onRemove,
   });
 
@@ -23,6 +24,7 @@ class ServerCard extends StatelessWidget {
   final VoidCallback onActivity;
   final VoidCallback onFiles;
   final VoidCallback onServices;
+  final VoidCallback onRequestAccess;
 
   /// Null if the user may not remove it.
   final VoidCallback? onRemove;
@@ -58,64 +60,88 @@ class ServerCard extends StatelessWidget {
                           color: const Color(0xFFE8ECFB),
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        child: const Icon(Icons.dns_outlined,
-                            size: 24, color: serverCardBlue),
+                        child: const Icon(
+                          Icons.dns_outlined,
+                          size: 24,
+                          color: serverCardBlue,
+                        ),
                       ),
                       if (onRemove != null)
                         IconButton(
-                          icon: const Icon(Icons.delete_outline_rounded,
-                              color: serversMutedText),
+                          icon: const Icon(
+                            Icons.delete_outline_rounded,
+                            color: serversMutedText,
+                          ),
                           tooltip: "Remove",
                           onPressed: onRemove,
                         ),
                     ],
                   ),
                   const SizedBox(height: 16),
-                  Text(server.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          fontSize: 20, fontWeight: FontWeight.w700)),
+                  Text(
+                    server.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                   const SizedBox(height: 2),
-                  Text(server.description ?? "No description",
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          fontSize: 14, color: serversMutedText)),
+                  Text(
+                    server.description ?? "No description",
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      color: serversMutedText,
+                    ),
+                  ),
                   const SizedBox(height: 14),
                   _detail("SSH address", "${server.username}@${server.host}"),
                   _detail("Port", "${server.port}"),
                   _detail("Cloud and zone", cloud),
                   _detail("Instance ID", server.cloudInstanceId),
                   _detail("Group", server.group),
-                  _detail("Key file",
-                      keyName == null ? null : "$keyName (encrypted)"),
+                  _detail(
+                    "Key file",
+                    keyName == null ? null : "$keyName (encrypted)",
+                  ),
                   if (server.tags.isNotEmpty)
                     _detail("Tags", server.tags.join(", ")),
                   const SizedBox(height: 14),
                   // Keeps the buttons of all cards in a row in line.
                   const Spacer(),
-                  FilledButton(
-                      onPressed: onConnect, child: const Text("Connect")),
-                  const SizedBox(height: 8),
-                  Row(
-                    spacing: 8,
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                            onPressed: onFiles, child: const Text("Files")),
-                      ),
-                      Expanded(
-                        child: OutlinedButton(
+                  if (server.canConnect) ...[
+                    FilledButton(
+                      onPressed: onConnect,
+                      child: const Text("Connect"),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      spacing: 8,
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: onFiles,
+                            child: const Text("Files"),
+                          ),
+                        ),
+                        Expanded(
+                          child: OutlinedButton(
                             onPressed: onActivity,
-                            child: const Text("Activity")),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  OutlinedButton(
+                            child: const Text("Activity"),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    OutlinedButton(
                       onPressed: onServices,
-                      child: const Text("Services & Logs")),
+                      child: const Text("Services & Logs"),
+                    ),
+                  ] else
+                    ..._accessRequest(),
                 ],
               ),
             ),
@@ -125,18 +151,45 @@ class ServerCard extends StatelessWidget {
     );
   }
 
+  List<Widget> _accessRequest() {
+    final isWaiting = server.access == ServerAccess.pending;
+    return [
+      Text(switch (server.access) {
+        ServerAccess.pending => "Your request is waiting for an admin.",
+        ServerAccess.declined => "An admin disapproved your access.",
+        _ => "An admin has to approve your access first.",
+      }, style: const TextStyle(fontSize: 13, color: serversMutedText)),
+      const SizedBox(height: 10),
+      FilledButton.icon(
+        onPressed: isWaiting ? null : onRequestAccess,
+        icon: Icon(
+          isWaiting ? Icons.hourglass_top_rounded : Icons.lock_outline_rounded,
+          size: 18,
+        ),
+        label: Text(switch (server.access) {
+          ServerAccess.pending => "Waiting for approval",
+          ServerAccess.declined => "Request again",
+          _ => "Request access",
+        }),
+      ),
+    ];
+  }
+
   Widget _detail(String label, String? value) {
     final isMissing = value == null || value.isEmpty;
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 9),
       decoration: const BoxDecoration(
-          border: Border(top: BorderSide(color: serversLine))),
+        border: Border(top: BorderSide(color: serversLine)),
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 12,
         children: [
-          Text(label,
-              style: const TextStyle(fontSize: 13, color: serversMutedText)),
+          Text(
+            label,
+            style: const TextStyle(fontSize: 13, color: serversMutedText),
+          ),
           Expanded(
             child: Text(
               isMissing ? "Not set" : value,
@@ -169,17 +222,24 @@ class _CardOutlinePainter extends BoxPainter {
   @override
   void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
     final card = RRect.fromRectAndRadius(
-        offset & configuration.size!, const Radius.circular(_radius));
+      offset & configuration.size!,
+      const Radius.circular(_radius),
+    );
     canvas.drawRRect(
-        card.deflate(0.5),
-        Paint()
-          ..color = serversLine
-          ..style = PaintingStyle.stroke);
+      card.deflate(0.5),
+      Paint()
+        ..color = serversLine
+        ..style = PaintingStyle.stroke,
+    );
     final whole = Path()..addRRect(card);
     canvas.drawPath(
-        Path.combine(PathOperation.difference, whole,
-            whole.shift(const Offset(0, 4))),
-        Paint()..color = serverCardBlue);
+      Path.combine(
+        PathOperation.difference,
+        whole,
+        whole.shift(const Offset(0, 4)),
+      ),
+      Paint()..color = serverCardBlue,
+    );
   }
 }
 
@@ -201,11 +261,14 @@ class AddServerCard extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 130),
             child: const Center(
-              child: Text("+ Add server",
-                  style: TextStyle(
-                      color: serverCardBlue,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600)),
+              child: Text(
+                "+ Add server",
+                style: TextStyle(
+                  color: serverCardBlue,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
           ),
         ),
@@ -223,8 +286,12 @@ class _DashedOutline extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final outline = Path()
-      ..addRRect(RRect.fromRectAndRadius(
-          (Offset.zero & size).deflate(1), const Radius.circular(_radius)));
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          (Offset.zero & size).deflate(1),
+          const Radius.circular(_radius),
+        ),
+      );
     final paint = Paint()
       ..color = const Color(0xFF9AA3BC)
       ..style = PaintingStyle.stroke
