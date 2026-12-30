@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:aqvionai/features/billing/view/plan_notice.dart';
 import 'package:aqvionai/features/dashboard/view/dashboard_header.dart';
 import 'package:aqvionai/features/dashboard/view/dashboard_sidebar.dart';
 
@@ -20,6 +21,7 @@ class DashboardWeb extends StatelessWidget {
             child: Column(
               children: [
                 const DashboardHeader(),
+                const PlanNotice(),
 
                 Expanded(
                   child: SingleChildScrollView(

@@ -21,6 +21,12 @@ class AccessRepository {
 
   Future<List<AccessRequest>> list() => guardApiCall(_api.list);
 
+  Future<List<AccessRequest>> listOwn() => guardApiCall(_api.listOwn);
+
+  /// Marks the user's decisions made up to [until] as seen.
+  Future<void> markSeen(DateTime until) =>
+      guardApiCall(() => _api.markSeen(until.toUtc().toIso8601String()));
+
   Future<void> decide(int id, {required bool approve}) =>
       guardApiCall(() => approve ? _api.approve(id) : _api.decline(id));
 }

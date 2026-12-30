@@ -36,6 +36,7 @@ void main() {
         'id': id,
         'userName': 'Neha Singh',
         'userEmail': 'neha@company.example',
+        'serverId': id,
         'serverName': 'Live $id',
         'projectName': 'Web shop',
         'reason': 'Fix the payment page',
@@ -134,6 +135,58 @@ void main() {
     });
   }
 
+  for (final size in const [Size(1248, 900), Size(320, 640)]) {
+    testWidgets('a user is told about decisions at $size', (tester) async {
+      useScreenSize(tester, size);
+      signInAs('READ_WRITE_USER');
+      backend.servers.add(server(1, 'Live 1', 'PENDING'));
+      backend.accessRequests.add(request(1, 'PENDING'));
+      await showSettled(tester, const DashboardScreen());
+      expect(find.byTooltip('My requests'), findsOneWidget);
+
+      backend.accessRequests.single.addAll({
+        'status': 'APPROVED',
+        'decidedAt': '2026-12-30T11:00:00.123456Z',
+        'seen': false,
+      });
+      await tester.pump(const Duration(seconds: 31));
+      await tester.pumpAndSettle();
+      expect(backend.seenUntil, isEmpty, reason: 'not opened yet');
+      await tapAndSettle(tester, find.byTooltip('1 request was decided'));
+      expect(find.text('You can connect to this server now.'), findsOneWidget);
+      expect(find.text('New'), findsOneWidget);
+      expect(backend.seenUntil, ['2026-12-30T11:00:00.123456Z']);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('My requests'), findsOneWidget);
+      await tapAndSettle(tester, find.byTooltip('My requests'));
+      expect(find.text('New'), findsNothing);
+      expect(find.text('Approved'), findsOneWidget);
+    });
+  }
+
+  testWidgets('an open server list shows a decision by itself',
+      (tester) async {
+    useScreenSize(tester, const Size(1248, 900));
+    signInAs('PLATFORM_ENGINEER');
+    backend.servers.add(server(1, 'Live 1', 'PENDING'));
+    backend.accessRequests.add(request(1, 'PENDING'));
+    await showSettled(tester, const DashboardScreen());
+    await tapAndSettle(tester, find.text('Server Management'));
+    await tapAndSettle(tester, find.text('Server List'));
+    expect(find.text('Connect'), findsNothing);
+    backend.servers.single['access'] = 'APPROVED';
+    backend.accessRequests.single.addAll({
+      'status': 'APPROVED',
+      'decidedAt': '2026-12-30T11:00:00Z',
+      'seen': false,
+    });
+    await tester.pump(const Duration(seconds: 31));
+    await tester.pumpAndSettle();
+    expect(find.text('Connect'), findsOneWidget);
+  });
+
   testWidgets('the bell is for admins, and rests once the login has run out',
       (tester) async {
     useScreenSize(tester, const Size(1248, 900));
@@ -141,6 +194,7 @@ void main() {
     await showSettled(tester, const DashboardScreen());
     expect(find.text('Neha Singh'), findsOneWidget);
     expect(find.byType(AccessBell), findsNothing);
+    expect(find.byType(DecisionBell), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
     signInAs('ADMIN');
@@ -204,6 +258,7 @@ void main() {
       await openTerminal(tester);
       expect(find.byType(TerminalScreen), findsOneWidget);
       expect(find.text('Host / IP address'), findsOneWidget);
+      expect(find.byType(DecisionBell, skipOffstage: false), findsNothing);
     });
   }
 }

@@ -97,7 +97,8 @@ void main() {
       backend.planActive = false;
       await showAccount(tester,
           {'plan': 'TRIAL', 'expiresAt': endIn(const Duration(hours: -3))});
-      expect(find.text('Ended'), findsOneWidget);
+      // Behind the plans, which open by themselves then.
+      expect(find.text('Ended', skipOffstage: false), findsOneWidget);
     });
 
     testWidgets('header shows a company at $size', (tester) async {

@@ -20,7 +20,7 @@ Aqvion AI ("DevOps Manager") is a Flutter app for managing cloud Linux servers o
 
 - Dart package: `aqvionai`. Dart SDK `^3.12.2`; developed with Flutter 3.44.2.
 - Platform folders: Android, iOS, macOS, Windows, Linux, web.
-- Architecture: feature-wise MVVM (see Architecture below). Packages: `flutter_riverpod` (state and dependencies), `freezed` and `json_serializable` (models and state), `dio` and `retrofit` (backend calls), `flutter_secure_storage` (login token), `shared_preferences` (known server identities), `dartssh2` (SSH and SFTP), `xterm` (terminal screen), `file_picker` (key files, upload, download). Exact versions are in `pubspec.lock`.
+- Architecture: feature-wise MVVM (see Architecture below). Packages: `flutter_riverpod` (state and dependencies), `freezed` and `json_serializable` (models and state), `dio` and `retrofit` (backend calls), `flutter_secure_storage` (login token), `shared_preferences` (known server identities), `dartssh2` (SSH and SFTP), `xterm` (terminal screen), `file_picker` (key files, upload, download), `url_launcher` (opens the payment page). Exact versions are in `pubspec.lock`.
 - Backend: a separate Spring Boot project at `/Users/roshansinha/Desktop/Aqvionai-backend` providing registration, login, saved servers and a web admin panel. Its context, status and log are in its own `CLAUDE.md`.
 - The app has no local database and no router package; screens use `Navigator.push`.
 
@@ -44,7 +44,7 @@ Each feature has its own folder in `lib/features/`, with only the layers it need
 lib/
   main.dart                 app, Riverpod scope, return to login when the session ends
   core/                     shared by several features
-    network/                Dio and backend address, token interceptor, ApiException
+    network/                Dio and backend address, token interceptor, ApiException, opening the browser
     storage/                login token in secure storage, files on the user's device
     ssh/                    SSH connection, shell, commands, files (SFTP), known server identities, key file picker
     widgets/                shared UI helpers
@@ -59,7 +59,10 @@ lib/
     installer/              installs and uninstalls software on a server
     terminal/               SSH terminal
     access/                 requests of users for access to servers, bell and approval
+    connections/            Git, JFrog, registries and Jenkins user for configuring Jenkins
+    billing/                plan and payment: Plan & Billing, reminder on the dashboard
     team/                   users and roles of an organisation
+    profile/                profile of the signed-in user, with subscription and payment history
     workspace/              keeps the server screens open and switches between them
       model/                Freezed data classes
       data/                 Retrofit API and repository
@@ -109,8 +112,11 @@ Flow: Splash -> Login -> Dashboard -> Terminal / File Manager / Server Activity 
 | Services & Logs | Done | Owner confirmed on the AWS server, which runs Red Hat Enterprise Linux 9 (2026-12-29). Choose a server, then see its services in tabs, failed ones first, updated every 5 seconds: filter, search, start, stop and restart. Live log of each service or the whole server, with search, errors only, copy and download, and the own log files of nginx, Apache, MySQL, MariaDB and Redis |
 | Package Installer | Built, awaiting owner confirmation | Choose a server, then install or uninstall Docker, Podman, Java, Node.js, Git, Nginx, MariaDB, PostgreSQL and Redis, with live steps and output. Checks system, rights, disk and memory first; can add 2 GB of swap on a chosen disk, free up disk space, choose a version (Docker, Java), choose a disk and folder (Docker's data, Java, Node.js) or run the user's own script. Sets `JAVA_HOME` and `PATH` for Java and shows where. A job runs on the server by itself, so it survives a lost connection |
 | Switching between server screens | Done | Owner confirmed (2026-12-29). Terminal, File Manager, Server Activity, Services & Logs and Package Installer stay open and connected while the user does something else. A bar at the bottom switches between them and Home. Back keeps a screen open; closing its last tab closes it. Logging out asks first |
-| Users & Roles | Built, awaiting owner confirmation | For companies only. The admin (who registered the company) and sub-admins see the organisation's users and add or remove them. Roles: Sub-admin, Platform Engineer, Read-write User. Only the admin can add or remove sub-admins. Servers belong to the organisation: admin and sub-admins add and remove them, the others see them and need approval to connect. No editing, groups or password change |
-| Access requests | Built, awaiting owner confirmation | A Platform Engineer or Read-write User sees the servers but can't connect. They ask with server name, project name and reason. Admin and sub-admins see a bell with the number waiting in the dashboard header (checked every 30 seconds), and approve, disapprove or take access away again. Direct SSH is hidden from a user until one server is approved. Accounts without a company role, such as the owner's `admin` and free trials, are not affected |
+| Users & Roles | Built, awaiting owner confirmation | For companies only. The admin (who registered the company) and sub-admins see the organisation's users in a table with role, servers and date added, with figures and search, and add or remove them. A click on a user opens a page with details, servers they can connect to, and their requests, which can be decided there. Roles: Sub-admin, Platform Engineer, Read-write User. Only the admin can add or remove sub-admins. Servers belong to the organisation: admin and sub-admins add and remove them, the others see them and need approval to connect. No editing, groups or password change |
+| Access requests | Built, awaiting owner confirmation | A Platform Engineer or Read-write User sees the servers but can't connect. They ask with server name, project name and reason. Admin and sub-admins see a bell with the number waiting in the dashboard header (checked every 30 seconds), and approve, disapprove or take access away again. The user has a bell too, which counts new decisions and opens My requests; an open Server List then updates itself. Direct SSH is hidden from a user until one server is approved. Accounts without a company role, such as the owner's `admin` and free trials, are not affected |
+| Plan & Billing | Built, awaiting owner confirmation | Menu item with the current plan, plans to pay for and past payments. Razorpay's page opens in the browser; the app waits, and the backend decides whether the payment arrived. The page in the browser has a button back to the app (`aqvionai://payment`, macOS only). A company can pay right after registering, which also approves it, or pay later. The dashboard reminds in the last 7 days; when a plan has ended, Plan & Billing opens once after login. Only the company's admin or a single user pays. `admin` is never asked. Test payments only. Once the payment has arrived, the app says "Payment successful" on whatever screen the user is (owner's wish) |
+| My Profile | Built, awaiting owner confirmation | Opens from the name in the dashboard header or the menu: banner with name and role, plan, time left, servers in use, account details, what the role allows, subscription with a button to pay or renew, and payment history. Only whoever pays sees the payments. Nothing can be edited |
+| Jenkins & Connections | Saving and Git test built, awaiting owner confirmation; Configure Jenkins is design only | Forms for Git, JFrog, Docker registry, Quay and the Jenkins user, one entry each. The backend stores them, passwords and tokens encrypted and never returned. Test connection works for Git at GitHub, GitLab and Bitbucket. A page chooses a server and which entries its Jenkins gets, but sends nothing yet. For admins and sub-admins, and accounts without a role |
 | Docker, Kubernetes, Deployments, SSH Keys, Settings | Not started | Menu items only |
 
 The sidebar and the mobile drawer share one menu, `DashboardMenu`. Items marked "Soon" are not built and show a notice when tapped: when a feature is built, remove its tag and check its description. On mobile, the Servers, Activity, Files, Logs and Services cards and the Servers and Terminal items in the bottom navigation also work; the other cards have no tap handlers.
@@ -143,37 +149,54 @@ Requested by the user: file manager, full server activity view, SSH connectivity
 - Compare S3 with AWS Secrets Manager before building.
 - Keep the encrypted key upload for servers whose key is not in S3.
 
-**Planned by the owner (2026-12-30): payment with Razorpay** for the company plans Alpha, Beta and Gamma. The choice is built and saved; payment is not. The backend must create the payment and check Razorpay's confirmation itself, never trust the app's word for it. Razorpay's Flutter package may not support desktop, so check that first; a payment page opened in the browser is the likely way there.
+**Asked for by the owner (2026-12-30): payment with Razorpay.** The backend creates the payment and checks Razorpay's confirmation itself, never trust the app's word for it. Razorpay's Flutter package supports only Android and iOS, so the payment page opens in the browser.
+
+- Built on 2026-12-31 for test payments, in the browser. The owner has entered the test keys in the backend's `.env`.
+- Wanted by the owner: the payment page opens in the browser and leads back to the desktop app; payment is offered after registration and when a trial ends; a place in the app to see and pay the subscription at any time. Demo only for now, without real money.
+- Built as suggested, not confirmed by the owner: "Pay now" or later after registration; paying approves a company; only its admin pays; 3 extra days for paid companies; plan Solo at ₹1 for single users; test keys only.
+
+**Asked for by the owner (2026-12-31): Jenkins and saved credentials.** Users install and configure Jenkins on their server from the app. They enter the logins of Git, JFrog, Docker registry and Quay and the desired Jenkins user once; the app uses them to configure Jenkins, and later to update them everywhere. Saving, and testing Git, are built.
+
+- Suggested, not confirmed: install Jenkins with the Package Installer; store secrets encrypted in the backend, never show them again, only replace them; only admins and sub-admins change them; keep a record of their use; several entries per tool; a first job from a template.
+- Before customers enter real tokens from other devices: HTTPS. Jenkins keeps its own copy of each secret, which its admins can get at.
 
 **Decided by the owner (2026-12-30):** the account `admin` in the app is the ultimate user: it keeps every option, and no approval or role rule applies to it. Everything for organisations goes in the Flutter app; they get no access to the web panel, which may be considered later.
 
 ## Open decisions for the owner
 
-- Prices and benefits of Alpha, Beta and Gamma: those in `auth/view/company_steps.dart` are samples.
+- How long an approved company may use the app without paying. Now there is no end.
+- Prices and benefits of Alpha, Beta and Gamma: those in `auth/view/company_steps.dart` are samples. For testing, the owner set ₹2, ₹3 and ₹5 a month (2026-12-30).
 - For keys from S3: one company bucket, or each customer's own bucket and AWS account.
 - Whether SSH runs directly from the app or through the backend. Through the backend, web can work, but the backend then handles server credentials and becomes a high-value target.
 
 ## Known issues
 
 **Security**
-- **Urgent (2026-12-30):** the GitHub repository `IProgrammercube/aqvionai` opens without login, so it is public, and with it the key below.
-- `assets/aws-server.pem`, a private key, was committed to git in `29023e9` and is still in the history and on all remote branches. It was deleted from the project on 2026-12-30, which is not committed yet, and `.gitignore` now skips `.pem` files. Still to do, in this order: replace the key on the server, then purge it from git history (needs the owner's clear yes). Never read out or copy its contents. Builds made before still contain it: run `flutter clean` and don't hand them out. `.gitignore` has no rule for `.env` files yet.
+- The GitHub repository `IProgrammercube/aqvionai` is public, and so is this file. The owner plans to make it private once the project is complete (2026-12-30).
+- `assets/aws-server.pem`, an old private key, is no longer in the latest version of `claudwork`, but is still in git history (`29023e9`), and a file of that name is still in the other four branches on GitHub. The owner says its server no longer exists (2026-12-30), so replacing the key there is not needed. To confirm: no other server uses the same key. Purging it from history needs the owner's clear yes. Never read out or copy its contents. `.gitignore` skips `.pem` files but has no rule for `.env` files yet. Builds made before the removal still contain the key: run `flutter clean`.
 - The app talks to the backend over plain HTTP by default, and private keys are sent over it when adding or connecting to a server. Use HTTPS before saving keys from another device, such as a phone.
 - Server identities are trusted on first connection, so an attack during the very first connection would not be noticed. Identities are public and kept in the app's settings, not in secure storage.
 - Connecting to a saved server fetches its private key from the backend. It is held in memory only for connecting; never store or log it.
 
 **Registration**
 - Email addresses are not checked until the owner has entered the Microsoft 365 settings in the backend's `.env`. Do this before giving the app to customers. The Terms already say that the trial starts after confirming the email.
-- The plans' prices and limits are samples, marked as such on the page. Nothing is charged and no limit is applied. Groups and roles, a record of all actions and support are named there but don't exist yet.
+- The plans' prices and limits are samples. The registration page has its own copy in `company_steps.dart`; what is charged comes from the backend. Paid plans limit servers, not users. Groups, a record of all actions and support are named there but don't exist yet.
 - The email code step can only be skipped, as no codes are sent.
 - Platform Engineer and Read-write User have the same rights for now; the owner has not said how they differ. Both can do everything on a server once approved. There are no groups.
 - Once approved, a user receives the server's key in the app to connect. Someone whose access was taken away may have kept it, so replace the key on the server then. Connections that are open at that moment stay open.
 - The app hides direct SSH until an approval, but can't prevent it: whoever has an own key can use any other SSH program.
-- An approval has no end date. The user is not told about the decision; Server List shows it after a refresh. The bell shows only inside the app.
+- An approval has no end date. Both bells are only on the dashboard, look for news every 30 seconds, and send nothing outside the app.
+- The page of a user doesn't show the last login or past connections, as neither is recorded.
 - Users added by an admin don't accept the Terms and Disclaimer themselves.
-- The page offers companies groups, which are not built. There is no upgrade or password reset by the user (only in the web admin panel) either.
+- The page offers companies groups, which are not built. There is no password reset by the user (only in the web admin panel).
 - Connecting to a hand-entered server asks the backend whether the plan is active, so it needs the backend. A changed copy of the app could skip this check; saved servers are safe from that, as the backend holds their keys.
 - The Terms and Conditions and the Disclaimer in `auth/view/legal_texts.dart` are drafts: a lawyer must check them, and the company's legal name and address, the law that applies, prices and a privacy policy are missing. The accepted version is stored with each account: change `termsVersion` there, and in the admin panel's `app.js`, whenever a text changes.
+
+**Payment**
+- The success message needs the app to be open. After closing it during a payment, the plan is active at the next look at Plan & Billing or My Profile, without a message.
+- The button back to the app works on macOS only; elsewhere the user returns by hand. The app must be started once from a build made after 2026-12-31.
+- An approved company that has not paid has no end date.
+- Plans are not renewed by themselves. The Terms say nothing about payment, prices or refunds yet.
 
 **Terminal limits**
 - `xterm` was last released in February 2024. If a Flutter upgrade breaks it, look for a maintained fork.
@@ -264,6 +287,71 @@ Usual order: architect -> backend -> frontend -> tester -> VAPT -> owner confirm
 ## Change log
 
 Newest first. App only; backend entries are in the backend's `CLAUDE.md`. Older entries name the file paths used at the time.
+
+### 2026-12-31 01:35 IST: Connections are saved, and Git is tested
+- **Done:** As the owner asked, Save and Test connection now work through the backend. The result is shown in the form. A saved entry can be changed, also without entering the token again, and removed. A Git address must start with https://, as tokens don't work with SSH. Configure Jenkins is still a preview.
+- **Files created:** in `lib/features/connections/data/`: `connections_api.dart` with its generated file, `connections_repository.dart`; generated files of `lib/features/connections/model/connection.dart`
+- **Files changed:** in `lib/features/connections/`: `model/connection.dart`, `view_model/connections_view_model.dart`, `view/connections_screen.dart`, `view/connection_form.dart`, `view/configure_jenkins.dart`; `lib/features/dashboard/view/dashboard_sidebar.dart`, `test/features/connections/connections_test.dart`, `test/support/test_app.dart`, `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** `flutter analyze` has no issues; 171 of 171 tests pass. The owner's screenshot shows the earlier design in the running macOS app. **Not verified:** the new version in the running app, which was not restarted; a real token; Android, iOS and Windows.
+
+### 2026-12-31 01:08 IST: Design of Jenkins & Connections
+- **Done:** As the owner asked for the design first: a menu item with five forms and Configure Jenkins; see Feature status. The fields are checked, for example that no login is part of an address. A note on the page says that it is a preview.
+- **Files created:** in `lib/features/connections/`: `model/connection.dart`, `view_model/connections_view_model.dart`, `view/connections_screen.dart`, `view/connection_form.dart`, `view/configure_jenkins.dart`; `test/features/connections/connections_test.dart`
+- **Files changed:** `lib/features/dashboard/view/dashboard_sidebar.dart`, `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** `flutter analyze` has no issues; 169 of 169 tests pass; pictures at computer and phone sizes. **Not verified:** the running macOS app, which was not restarted; Android, iOS and Windows.
+
+### 2026-12-31 00:46 IST: New design of My Profile
+- **Done:** As the owner asked for a professional page: coloured banner with initials and tags, three figures (plan, time left, servers in use), and two columns with account details, what the user can do, subscription and payment history. On phones, everything is in one column.
+- **Files created:** `lib/features/profile/view/profile_widgets.dart`
+- **Files changed:** `lib/features/profile/view/profile_screen.dart`, `test/features/profile/profile_test.dart`, `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** `flutter analyze` has no issues; 163 of 163 tests pass; pictures at computer and phone sizes. **Not verified:** the running macOS app, which was not restarted; Android, iOS and Windows.
+
+### 2026-12-31 00:36 IST: Message after paying, and My Profile
+- **Done:** As the owner asked: a "Payment successful" message in the app after paying, also when the user has opened another screen meanwhile, and a profile page with subscription and payment history. The owner's first test payment on Razorpay's page arrived; its entry in the history was deleted at the owner's request (see the backend's log).
+- **Files created:** in `lib/features/billing/view/`: `billing_widgets.dart` (parts moved from `billing_screen.dart`), `payment_success_dialog.dart`; `lib/features/profile/view/profile_screen.dart`, `test/features/profile/profile_test.dart`
+- **Files changed:** `lib/main.dart`; in `lib/features/`: `auth/model/registration.dart` and its generated files, `auth/view/registration_screen.dart`, `billing/view/billing_screen.dart`, `billing/view_model/payment_view_model.dart` and its generated file, `dashboard/view/dashboard_header.dart`, `dashboard/view/dashboard_sidebar.dart`; `test/features/auth/registration_test.dart`, `test/features/billing/billing_test.dart`, `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** `flutter analyze` has no issues; 162 of 162 tests pass; pictures of the message and the profile. **Not verified:** the running macOS app, which was not restarted; Android, iOS and Windows.
+
+### 2026-12-31 00:23 IST: Razorpay test keys in use
+- **Done:** The owner entered the test keys in the backend, so Plan & Billing can now offer the Pay button. No app code changed.
+- **Files created / deleted:** none
+- **Files changed:** `CLAUDE.md`
+- **Verified:** see the backend's log. **Not verified:** the Pay button in the running app and a completed payment.
+
+### 2026-12-31 00:11 IST: Payment with Razorpay (test mode)
+- **Done:** The owner asked for the integration. New Plan & Billing page, payment in the browser, payment after the registration of a company, reminder and page when a plan ends; see Feature status. The tag with the days left opens Plan & Billing. Added the `url_launcher` package and the link `aqvionai://` on macOS, so the app must be stopped and started again, not only reloaded.
+- **Files created:** `lib/core/network/browser.dart`; in `lib/features/billing/`: `model/billing.dart`, `data/billing_api.dart` and `view_model/payment_view_model.dart` with their generated files, `data/billing_repository.dart`, `view_model/billing_provider.dart`, `view/billing_screen.dart`, `view/payment_panel.dart`, `view/plan_notice.dart`; `test/features/billing/billing_test.dart`
+- **Files changed:** in `lib/features/auth/`: `model/registration.dart` and its generated files, `view/company_steps.dart`, `view/registration_screen.dart`, `view_model/plan_check.dart`; in `lib/features/dashboard/view/`: `dashboard_header.dart`, `dashboard_mobile.dart`, `dashboard_screen.dart`, `dashboard_sidebar.dart`, `dashboard_web.dart`; `macos/Runner/Info.plist`, `pubspec.yaml`, `pubspec.lock`, generated plugin files for macOS, Windows and Linux, `test/features/auth/registration_test.dart`, `test/features/dashboard/dashboard_menu_test.dart`, `test/support/test_app.dart`, `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** `flutter analyze` has no issues; 156 of 156 tests pass; pictures of the screens; a macOS build in a separate copy, which contains the link. **Not verified:** Razorpay itself, as the keys are missing; opening the browser and the way back in the running macOS app; Android, iOS and Windows.
+
+### 2026-12-30 23:56 IST: Payment postponed
+- **Done:** Noted the owner's wishes and the suggestions for payment in the Roadmap. No app code changed.
+- **Files created / deleted:** none
+- **Files changed:** `CLAUDE.md`
+
+### 2026-12-30 23:53 IST: Test prices of the plans
+- **Done:** As the owner asked, the plan page of the company registration shows Alpha ₹2, Beta ₹3 and Gamma ₹5 a month. Still only shown; nothing is charged.
+- **Files created / deleted:** none
+- **Files changed:** `lib/features/auth/view/company_steps.dart`, `CLAUDE.md`
+- **Verified:** `flutter analyze` and the tests in `test/features/auth`. **Not verified:** the other tests were not run again, as only the shown prices changed; the running macOS app.
+
+### 2026-12-30 06:09 IST: Bell for users, and a page for each user
+- **Done:** As the owner asked, a company user gets a bell when a request is approved or disapproved, or access is taken away; see Feature status. Users & Roles has a more professional look, and a click on a user shows all that is known, including which servers they can connect to. The approve buttons are now shared by both screens.
+- **Files created:** in `lib/features/access/view/`: `my_requests_screen.dart`, `access_widgets.dart`, `access_decision_buttons.dart`; in `lib/features/team/view/`: `member_screen.dart`, `member_widgets.dart`
+- **Files changed:** in `lib/features/access/`: `data/access_api.dart` and `model/access_request.dart` with their generated files, `data/access_repository.dart`, `view/access_bell.dart`, `view/access_requests_screen.dart`, `view_model/access_requests_view_model.dart`; `lib/features/dashboard/view/dashboard_header.dart`; in `lib/features/team/`: `model/team_member.dart` and its generated files, `view/team_screen.dart`; `test/features/access/access_test.dart`, `test/features/team/team_test.dart`, `test/support/test_app.dart`, `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** `flutter analyze` has no issues; 147 of 147 tests pass; pictures of the new screens at computer and phone sizes. **Not verified:** the running macOS app, which was not rebuilt; Android, iOS and Windows.
+
+### 2026-12-30 05:58 IST: Server of the old AWS key no longer exists
+- **Done:** The owner said so, so the notes no longer call the key urgent. No app code changed.
+- **Files created / deleted:** none
+- **Files changed:** `CLAUDE.md`
+- **Verified:** on GitHub, without login: the key's file still opens in four branches and in the old commit, but not in the latest `claudwork`. **Not verified:** that the server is gone and that no other server accepts the key.
 
 ### 2026-12-30 05:44 IST: Old AWS key removed from the project
 - **Done:** At the owner's request, deleted the private key file, which no code used, and made git skip `.pem` files. Not committed or pushed, so GitHub still has the key, and the server may still accept it.

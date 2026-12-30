@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aqvionai/features/auth/view_model/account_provider.dart';
 import 'package:aqvionai/features/auth/view_model/session_view_model.dart';
+import 'package:aqvionai/features/billing/view/billing_screen.dart';
+import 'package:aqvionai/features/connections/view/connections_screen.dart';
+import 'package:aqvionai/features/profile/view/profile_screen.dart';
 import 'package:aqvionai/features/servers/view/add_server_screen.dart';
 import 'package:aqvionai/features/servers/view/server_list_screen.dart';
 import 'package:aqvionai/features/team/view/team_screen.dart';
@@ -88,6 +91,15 @@ class _DashboardMenuState extends ConsumerState<DashboardMenu> {
     account != null && account.canManageUsers
         ? _open(TeamScreen(account: account))
         : _notify("Users & Roles is for admins and sub-admins of a company");
+  }
+
+  void _openBilling() {
+    final account = ref.read(accountProvider).value;
+    account != null && account.canPay
+        ? _open(const BillingScreen())
+        : _notify(account?.plan == null
+            ? "This account has no limits, so there is nothing to pay"
+            : "Only the admin of your organisation can see and pay the plan");
   }
 
   void _comingSoon(String feature) =>
@@ -225,6 +237,17 @@ class _DashboardMenuState extends ConsumerState<DashboardMenu> {
                         "Install and uninstall Docker, Podman, Java and more.",
                     onTap: () => _work(WorkKind.installer),
                   ),
+                  _MenuItem(
+                    icon: Icons.construction_rounded,
+                    color: const Color(0xFFB45309),
+                    title: "Jenkins & Connections",
+                    description:
+                        "Save logins for Git, JFrog and registries, for Jenkins.",
+                    onTap: canManageServers
+                        ? () => _open(const ConnectionsScreen())
+                        : () => _notify("Jenkins & Connections is for admins "
+                            "and sub-admins"),
+                  ),
                   _soonItem(
                       Icons.rocket_launch_rounded,
                       const Color(0xFFDB2777),
@@ -237,6 +260,21 @@ class _DashboardMenuState extends ConsumerState<DashboardMenu> {
                     description:
                         "Add users to your organisation and give them a role.",
                     onTap: _openTeam,
+                  ),
+                  _MenuItem(
+                    icon: Icons.account_circle_rounded,
+                    color: const Color(0xFF4F46E5),
+                    title: "My Profile",
+                    description:
+                        "Your details, subscription and payment history.",
+                    onTap: () => _open(const ProfileScreen()),
+                  ),
+                  _MenuItem(
+                    icon: Icons.credit_card_rounded,
+                    color: const Color(0xFF059669),
+                    title: "Plan & Billing",
+                    description: "See, pay and renew your plan.",
+                    onTap: _openBilling,
                   ),
                   _soonItem(
                       Icons.key_rounded,

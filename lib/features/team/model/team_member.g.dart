@@ -11,6 +11,7 @@ _TeamMember _$TeamMemberFromJson(Map<String, dynamic> json) => _TeamMember(
   username: json['username'] as String,
   name: json['name'] as String?,
   role: $enumDecode(_$RoleEnumMap, json['role']),
+  createdAt: DateTime.parse(json['createdAt'] as String),
   removable: json['removable'] as bool,
 );
 
@@ -20,6 +21,7 @@ Map<String, dynamic> _$TeamMemberToJson(_TeamMember instance) =>
       'username': instance.username,
       'name': instance.name,
       'role': _$RoleEnumMap[instance.role]!,
+      'createdAt': instance.createdAt.toIso8601String(),
       'removable': instance.removable,
     };
 

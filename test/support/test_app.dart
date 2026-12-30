@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:aqvionai/core/network/browser.dart';
 import 'package:aqvionai/core/network/dio_provider.dart';
 import 'package:aqvionai/core/ssh/remote_files.dart';
 import 'package:aqvionai/core/ssh/ssh_service.dart';
@@ -25,6 +26,13 @@ class FakeBackend implements HttpClientAdapter {
   /// The key sent with the last created server.
   Map<String, dynamic>? lastKey;
   final List<Map<String, dynamic>> servers = [];
+
+  /// Saved connections by kind, and the secrets sent with them.
+  final Map<String, Map<String, dynamic>> connections = {};
+  final List<String?> connectionSecrets = [];
+  final List<Map<String, dynamic>> testedConnections = [];
+  Map<String, dynamic> connectionTest = {'ok': true, 'message': 'Connected.'};
+  String? connectionProblem;
   final List<String?> authorization = [];
   bool sessionExpired = false;
   bool offline = false;
@@ -40,6 +48,17 @@ class FakeBackend implements HttpClientAdapter {
 
   /// Requests for access to servers.
   final List<Map<String, dynamic>> accessRequests = [];
+
+  /// The times up to which decisions were marked as seen.
+  final List<String> seenUntil = [];
+
+  bool paymentsEnabled = true;
+
+  /// What the backend answers about any payment.
+  String paymentStatus = 'OPEN';
+
+  /// The bodies of started payments.
+  final List<Map<String, dynamic>> startedPayments = [];
 
   /// Details added to the signed-in user's account.
   Map<String, dynamic> account = {};
@@ -73,11 +92,61 @@ class FakeBackend implements HttpClientAdapter {
       registrations.add(body as Map<String, dynamic>);
       return _json({'confirmationRequired': confirmationRequired}, 202);
     }
+    if (options.path.contains('/payments/')) {
+      return _json({
+        'status': paymentStatus,
+        'coversUntil':
+            paymentStatus == 'PAID' ? '2027-02-15T10:00:00Z' : null,
+      });
+    }
+    if (options.path.endsWith('/payments') ||
+        options.path.endsWith('/register/payment')) {
+      startedPayments.add(body as Map<String, dynamic>);
+      return paymentsEnabled
+          ? _json({
+              'id': 'payment-${startedPayments.length}',
+              'url': 'https://rzp.example/${startedPayments.length}',
+            })
+          : _json({'detail': 'Payments are not set up yet'}, 503);
+    }
     authorization.add(options.headers['Authorization'] as String?);
     if (sessionExpired) return ResponseBody.fromString('', 401);
+    if (options.path.contains('/connections')) {
+      final kind = options.path.split('/').elementAtOrNull(4) ?? '';
+      switch (options.method) {
+        case 'GET':
+          return _json(connections.values.toList());
+        case 'DELETE':
+          connections.remove(kind);
+          return ResponseBody.fromString('', 204);
+        case 'POST':
+          testedConnections.add(body as Map<String, dynamic>);
+          return _json(connectionTest);
+        default:
+          if (connectionProblem case final problem?) {
+            return _json({'detail': problem}, 400);
+          }
+          final sent = body as Map<String, dynamic>;
+          connectionSecrets.add(sent['secret'] as String?);
+          connections[kind] = {
+            'kind': kind,
+            'details': sent['details'],
+            'hasSecret': sent['secret'] != null ||
+                connections[kind]?['hasSecret'] == true,
+          };
+          return _json(connections[kind]!);
+      }
+    }
     if (options.path.contains('/access-requests')) {
       if (options.method == 'GET') return _json(accessRequests);
       final parts = options.path.split('/');
+      if (parts.last == 'seen') {
+        seenUntil.add((body as Map<String, dynamic>)['until'] as String);
+        for (final request in accessRequests) {
+          request['seen'] = true;
+        }
+        return ResponseBody.fromString('', 204);
+      }
       if (parts.last == 'access-requests') {
         final server = servers
             .singleWhere((s) => '${s['id']}' == parts[parts.length - 2]);
@@ -86,6 +155,7 @@ class FakeBackend implements HttpClientAdapter {
           'id': accessRequests.length + 1,
           'userName': account['name'],
           'userEmail': account['username'],
+          'serverId': server['id'],
           'serverName': server['name'],
           ...body as Map<String, dynamic>,
           'status': 'PENDING',
@@ -111,6 +181,7 @@ class FakeBackend implements HttpClientAdapter {
             'username': added['email'],
             'name': added['name'],
             'role': added['role'],
+            'createdAt': '2026-12-30T10:00:00Z',
             'removable': true,
           });
           return _json(team.last, 201);
@@ -135,6 +206,30 @@ class FakeBackend implements HttpClientAdapter {
         'sshKeyName': key?['name'],
       });
       return _json(servers.last, 201);
+    }
+    if (options.path.endsWith('/billing')) {
+      return _json({
+        'paymentsEnabled': paymentsEnabled,
+        'offers': account['plan'] == 'TRIAL'
+            ? [
+                {'tier': 'SOLO', 'amount': 100, 'maxServers': 5},
+              ]
+            : [
+                {'tier': 'ALPHA', 'amount': 200, 'maxServers': 5},
+                {'tier': 'BETA', 'amount': 300, 'maxServers': 25},
+                {'tier': 'GAMMA', 'amount': 550, 'maxServers': null},
+              ],
+        'payments': [
+          if (paymentStatus == 'PAID')
+            {
+              'id': 'payment-1',
+              'tier': 'BETA',
+              'amount': 300,
+              'paidAt': '2027-01-16T10:00:00Z',
+              'coversUntil': '2027-02-15T10:00:00Z',
+            },
+        ],
+      });
     }
     if (options.path.endsWith('/account')) {
       return _json({'username': 'admin', 'active': planActive, ...account});
@@ -291,11 +386,17 @@ late FakeBackend backend;
 late FakeSsh ssh;
 late FakeLocalFiles local;
 
+/// Pages opened in the browser, and whether opening works.
+late List<String> openedPages;
+late bool browserWorks;
+
 /// Call from setUp: gives each test empty fakes and storage.
 void resetFakes() {
   backend = FakeBackend();
   ssh = FakeSsh();
   local = FakeLocalFiles();
+  openedPages = [];
+  browserWorks = true;
   FlutterSecureStorage.setMockInitialValues({});
 }
 
@@ -313,6 +414,10 @@ Future<void> show(WidgetTester tester, Widget screen) async {
       }),
       sshServiceProvider.overrideWithValue(ssh),
       localFilesProvider.overrideWithValue(local),
+      openInBrowserProvider.overrideWithValue((url) async {
+        openedPages.add(url);
+        return browserWorks;
+      }),
     ],
     child: DevOpsManager(home: screen),
   ));

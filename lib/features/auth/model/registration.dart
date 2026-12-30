@@ -10,14 +10,20 @@ enum Plan {
   enterprise,
 }
 
-/// What a company chose to pay for.
+/// What can be paid for: Solo by a single user, the others by a company.
 enum Tier {
+  @JsonValue('SOLO')
+  solo('Solo'),
   @JsonValue('ALPHA')
-  alpha,
+  alpha('Alpha'),
   @JsonValue('BETA')
-  beta,
+  beta('Beta'),
   @JsonValue('GAMMA')
-  gamma,
+  gamma('Gamma');
+
+  const Tier(this.label);
+
+  final String label;
 }
 
 /// Role in a company. The one who registered it is its admin.
@@ -87,12 +93,25 @@ abstract class Account with _$Account {
     /// Null for a free trial and an account without a plan.
     Role? role,
 
-    /// Null when the plan has no end.
+    /// What was chosen in the registration, or paid for.
+    Tier? tier,
+
+    /// Whether [expiresAt] is the end of paid time.
+    @Default(false) bool paid,
+
+    /// Null when there is no limit.
+    int? maxServers,
+
+    /// Null when the plan has no end. A paid company stays active for a few
+    /// days longer.
     DateTime? expiresAt,
 
     /// False when the plan has ended.
     required bool active,
   }) = _Account;
+
+  /// Everyone else in a company has to ask its admin.
+  bool get canPay => plan != null && (role == null || role == Role.admin);
 
   bool get canManageUsers => role == Role.admin || role == Role.subAdmin;
 

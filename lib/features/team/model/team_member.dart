@@ -15,6 +15,7 @@ abstract class TeamMember with _$TeamMember {
     required String username,
     String? name,
     required Role role,
+    required DateTime createdAt,
 
     /// Whether the signed-in user may remove this one.
     required bool removable,

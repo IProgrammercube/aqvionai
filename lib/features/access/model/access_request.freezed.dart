@@ -15,7 +15,9 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$AccessRequest {
 
- int get id; String? get userName; String get userEmail; String get serverName; String get projectName; String get reason; ServerAccess get status; DateTime get requestedAt;
+ int get id; String? get userName; String get userEmail; int get serverId; String get serverName; String get projectName; String get reason; ServerAccess get status; DateTime get requestedAt;/// Null while the request waits.
+ DateTime? get decidedAt;/// False while the user has not seen the decision.
+ bool get seen;
 /// Create a copy of AccessRequest
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -28,16 +30,16 @@ $AccessRequestCopyWith<AccessRequest> get copyWith => _$AccessRequestCopyWithImp
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is AccessRequest&&(identical(other.id, id) || other.id == id)&&(identical(other.userName, userName) || other.userName == userName)&&(identical(other.userEmail, userEmail) || other.userEmail == userEmail)&&(identical(other.serverName, serverName) || other.serverName == serverName)&&(identical(other.projectName, projectName) || other.projectName == projectName)&&(identical(other.reason, reason) || other.reason == reason)&&(identical(other.status, status) || other.status == status)&&(identical(other.requestedAt, requestedAt) || other.requestedAt == requestedAt));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is AccessRequest&&(identical(other.id, id) || other.id == id)&&(identical(other.userName, userName) || other.userName == userName)&&(identical(other.userEmail, userEmail) || other.userEmail == userEmail)&&(identical(other.serverId, serverId) || other.serverId == serverId)&&(identical(other.serverName, serverName) || other.serverName == serverName)&&(identical(other.projectName, projectName) || other.projectName == projectName)&&(identical(other.reason, reason) || other.reason == reason)&&(identical(other.status, status) || other.status == status)&&(identical(other.requestedAt, requestedAt) || other.requestedAt == requestedAt)&&(identical(other.decidedAt, decidedAt) || other.decidedAt == decidedAt)&&(identical(other.seen, seen) || other.seen == seen));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,userName,userEmail,serverName,projectName,reason,status,requestedAt);
+int get hashCode => Object.hash(runtimeType,id,userName,userEmail,serverId,serverName,projectName,reason,status,requestedAt,decidedAt,seen);
 
 @override
 String toString() {
-  return 'AccessRequest(id: $id, userName: $userName, userEmail: $userEmail, serverName: $serverName, projectName: $projectName, reason: $reason, status: $status, requestedAt: $requestedAt)';
+  return 'AccessRequest(id: $id, userName: $userName, userEmail: $userEmail, serverId: $serverId, serverName: $serverName, projectName: $projectName, reason: $reason, status: $status, requestedAt: $requestedAt, decidedAt: $decidedAt, seen: $seen)';
 }
 
 
@@ -48,7 +50,7 @@ abstract mixin class $AccessRequestCopyWith<$Res>  {
   factory $AccessRequestCopyWith(AccessRequest value, $Res Function(AccessRequest) _then) = _$AccessRequestCopyWithImpl;
 @useResult
 $Res call({
- int id, String? userName, String userEmail, String serverName, String projectName, String reason, ServerAccess status, DateTime requestedAt
+ int id, String? userName, String userEmail, int serverId, String serverName, String projectName, String reason, ServerAccess status, DateTime requestedAt, DateTime? decidedAt, bool seen
 });
 
 
@@ -65,17 +67,20 @@ class _$AccessRequestCopyWithImpl<$Res>
 
 /// Create a copy of AccessRequest
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? userName = freezed,Object? userEmail = null,Object? serverName = null,Object? projectName = null,Object? reason = null,Object? status = null,Object? requestedAt = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? userName = freezed,Object? userEmail = null,Object? serverId = null,Object? serverName = null,Object? projectName = null,Object? reason = null,Object? status = null,Object? requestedAt = null,Object? decidedAt = freezed,Object? seen = null,}) {
   return _then(_self.copyWith(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as int,userName: freezed == userName ? _self.userName : userName // ignore: cast_nullable_to_non_nullable
 as String?,userEmail: null == userEmail ? _self.userEmail : userEmail // ignore: cast_nullable_to_non_nullable
-as String,serverName: null == serverName ? _self.serverName : serverName // ignore: cast_nullable_to_non_nullable
+as String,serverId: null == serverId ? _self.serverId : serverId // ignore: cast_nullable_to_non_nullable
+as int,serverName: null == serverName ? _self.serverName : serverName // ignore: cast_nullable_to_non_nullable
 as String,projectName: null == projectName ? _self.projectName : projectName // ignore: cast_nullable_to_non_nullable
 as String,reason: null == reason ? _self.reason : reason // ignore: cast_nullable_to_non_nullable
 as String,status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
 as ServerAccess,requestedAt: null == requestedAt ? _self.requestedAt : requestedAt // ignore: cast_nullable_to_non_nullable
-as DateTime,
+as DateTime,decidedAt: freezed == decidedAt ? _self.decidedAt : decidedAt // ignore: cast_nullable_to_non_nullable
+as DateTime?,seen: null == seen ? _self.seen : seen // ignore: cast_nullable_to_non_nullable
+as bool,
   ));
 }
 
@@ -160,10 +165,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int id,  String? userName,  String userEmail,  String serverName,  String projectName,  String reason,  ServerAccess status,  DateTime requestedAt)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int id,  String? userName,  String userEmail,  int serverId,  String serverName,  String projectName,  String reason,  ServerAccess status,  DateTime requestedAt,  DateTime? decidedAt,  bool seen)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _AccessRequest() when $default != null:
-return $default(_that.id,_that.userName,_that.userEmail,_that.serverName,_that.projectName,_that.reason,_that.status,_that.requestedAt);case _:
+return $default(_that.id,_that.userName,_that.userEmail,_that.serverId,_that.serverName,_that.projectName,_that.reason,_that.status,_that.requestedAt,_that.decidedAt,_that.seen);case _:
   return orElse();
 
 }
@@ -181,10 +186,10 @@ return $default(_that.id,_that.userName,_that.userEmail,_that.serverName,_that.p
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int id,  String? userName,  String userEmail,  String serverName,  String projectName,  String reason,  ServerAccess status,  DateTime requestedAt)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int id,  String? userName,  String userEmail,  int serverId,  String serverName,  String projectName,  String reason,  ServerAccess status,  DateTime requestedAt,  DateTime? decidedAt,  bool seen)  $default,) {final _that = this;
 switch (_that) {
 case _AccessRequest():
-return $default(_that.id,_that.userName,_that.userEmail,_that.serverName,_that.projectName,_that.reason,_that.status,_that.requestedAt);case _:
+return $default(_that.id,_that.userName,_that.userEmail,_that.serverId,_that.serverName,_that.projectName,_that.reason,_that.status,_that.requestedAt,_that.decidedAt,_that.seen);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -201,10 +206,10 @@ return $default(_that.id,_that.userName,_that.userEmail,_that.serverName,_that.p
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int id,  String? userName,  String userEmail,  String serverName,  String projectName,  String reason,  ServerAccess status,  DateTime requestedAt)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int id,  String? userName,  String userEmail,  int serverId,  String serverName,  String projectName,  String reason,  ServerAccess status,  DateTime requestedAt,  DateTime? decidedAt,  bool seen)?  $default,) {final _that = this;
 switch (_that) {
 case _AccessRequest() when $default != null:
-return $default(_that.id,_that.userName,_that.userEmail,_that.serverName,_that.projectName,_that.reason,_that.status,_that.requestedAt);case _:
+return $default(_that.id,_that.userName,_that.userEmail,_that.serverId,_that.serverName,_that.projectName,_that.reason,_that.status,_that.requestedAt,_that.decidedAt,_that.seen);case _:
   return null;
 
 }
@@ -216,17 +221,22 @@ return $default(_that.id,_that.userName,_that.userEmail,_that.serverName,_that.p
 @JsonSerializable()
 
 class _AccessRequest implements AccessRequest {
-  const _AccessRequest({required this.id, this.userName, required this.userEmail, required this.serverName, required this.projectName, required this.reason, required this.status, required this.requestedAt});
+  const _AccessRequest({required this.id, this.userName, required this.userEmail, required this.serverId, required this.serverName, required this.projectName, required this.reason, required this.status, required this.requestedAt, this.decidedAt, this.seen = true});
   factory _AccessRequest.fromJson(Map<String, dynamic> json) => _$AccessRequestFromJson(json);
 
 @override final  int id;
 @override final  String? userName;
 @override final  String userEmail;
+@override final  int serverId;
 @override final  String serverName;
 @override final  String projectName;
 @override final  String reason;
 @override final  ServerAccess status;
 @override final  DateTime requestedAt;
+/// Null while the request waits.
+@override final  DateTime? decidedAt;
+/// False while the user has not seen the decision.
+@override@JsonKey() final  bool seen;
 
 /// Create a copy of AccessRequest
 /// with the given fields replaced by the non-null parameter values.
@@ -241,16 +251,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _AccessRequest&&(identical(other.id, id) || other.id == id)&&(identical(other.userName, userName) || other.userName == userName)&&(identical(other.userEmail, userEmail) || other.userEmail == userEmail)&&(identical(other.serverName, serverName) || other.serverName == serverName)&&(identical(other.projectName, projectName) || other.projectName == projectName)&&(identical(other.reason, reason) || other.reason == reason)&&(identical(other.status, status) || other.status == status)&&(identical(other.requestedAt, requestedAt) || other.requestedAt == requestedAt));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _AccessRequest&&(identical(other.id, id) || other.id == id)&&(identical(other.userName, userName) || other.userName == userName)&&(identical(other.userEmail, userEmail) || other.userEmail == userEmail)&&(identical(other.serverId, serverId) || other.serverId == serverId)&&(identical(other.serverName, serverName) || other.serverName == serverName)&&(identical(other.projectName, projectName) || other.projectName == projectName)&&(identical(other.reason, reason) || other.reason == reason)&&(identical(other.status, status) || other.status == status)&&(identical(other.requestedAt, requestedAt) || other.requestedAt == requestedAt)&&(identical(other.decidedAt, decidedAt) || other.decidedAt == decidedAt)&&(identical(other.seen, seen) || other.seen == seen));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,userName,userEmail,serverName,projectName,reason,status,requestedAt);
+int get hashCode => Object.hash(runtimeType,id,userName,userEmail,serverId,serverName,projectName,reason,status,requestedAt,decidedAt,seen);
 
 @override
 String toString() {
-  return 'AccessRequest(id: $id, userName: $userName, userEmail: $userEmail, serverName: $serverName, projectName: $projectName, reason: $reason, status: $status, requestedAt: $requestedAt)';
+  return 'AccessRequest(id: $id, userName: $userName, userEmail: $userEmail, serverId: $serverId, serverName: $serverName, projectName: $projectName, reason: $reason, status: $status, requestedAt: $requestedAt, decidedAt: $decidedAt, seen: $seen)';
 }
 
 
@@ -261,7 +271,7 @@ abstract mixin class _$AccessRequestCopyWith<$Res> implements $AccessRequestCopy
   factory _$AccessRequestCopyWith(_AccessRequest value, $Res Function(_AccessRequest) _then) = __$AccessRequestCopyWithImpl;
 @override @useResult
 $Res call({
- int id, String? userName, String userEmail, String serverName, String projectName, String reason, ServerAccess status, DateTime requestedAt
+ int id, String? userName, String userEmail, int serverId, String serverName, String projectName, String reason, ServerAccess status, DateTime requestedAt, DateTime? decidedAt, bool seen
 });
 
 
@@ -278,17 +288,20 @@ class __$AccessRequestCopyWithImpl<$Res>
 
 /// Create a copy of AccessRequest
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? userName = freezed,Object? userEmail = null,Object? serverName = null,Object? projectName = null,Object? reason = null,Object? status = null,Object? requestedAt = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? userName = freezed,Object? userEmail = null,Object? serverId = null,Object? serverName = null,Object? projectName = null,Object? reason = null,Object? status = null,Object? requestedAt = null,Object? decidedAt = freezed,Object? seen = null,}) {
   return _then(_AccessRequest(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as int,userName: freezed == userName ? _self.userName : userName // ignore: cast_nullable_to_non_nullable
 as String?,userEmail: null == userEmail ? _self.userEmail : userEmail // ignore: cast_nullable_to_non_nullable
-as String,serverName: null == serverName ? _self.serverName : serverName // ignore: cast_nullable_to_non_nullable
+as String,serverId: null == serverId ? _self.serverId : serverId // ignore: cast_nullable_to_non_nullable
+as int,serverName: null == serverName ? _self.serverName : serverName // ignore: cast_nullable_to_non_nullable
 as String,projectName: null == projectName ? _self.projectName : projectName // ignore: cast_nullable_to_non_nullable
 as String,reason: null == reason ? _self.reason : reason // ignore: cast_nullable_to_non_nullable
 as String,status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
 as ServerAccess,requestedAt: null == requestedAt ? _self.requestedAt : requestedAt // ignore: cast_nullable_to_non_nullable
-as DateTime,
+as DateTime,decidedAt: freezed == decidedAt ? _self.decidedAt : decidedAt // ignore: cast_nullable_to_non_nullable
+as DateTime?,seen: null == seen ? _self.seen : seen // ignore: cast_nullable_to_non_nullable
+as bool,
   ));
 }
 

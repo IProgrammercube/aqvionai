@@ -565,7 +565,11 @@ mixin _$Account {
  String get username; String? get name;/// Null for an account without a plan, which has no limits.
  Plan? get plan;/// The company's name, for a company account.
  String? get company;/// Null for a free trial and an account without a plan.
- Role? get role;/// Null when the plan has no end.
+ Role? get role;/// What was chosen in the registration, or paid for.
+ Tier? get tier;/// Whether [expiresAt] is the end of paid time.
+ bool get paid;/// Null when there is no limit.
+ int? get maxServers;/// Null when the plan has no end. A paid company stays active for a few
+/// days longer.
  DateTime? get expiresAt;/// False when the plan has ended.
  bool get active;
 /// Create a copy of Account
@@ -580,16 +584,16 @@ $AccountCopyWith<Account> get copyWith => _$AccountCopyWithImpl<Account>(this as
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is Account&&(identical(other.username, username) || other.username == username)&&(identical(other.name, name) || other.name == name)&&(identical(other.plan, plan) || other.plan == plan)&&(identical(other.company, company) || other.company == company)&&(identical(other.role, role) || other.role == role)&&(identical(other.expiresAt, expiresAt) || other.expiresAt == expiresAt)&&(identical(other.active, active) || other.active == active));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is Account&&(identical(other.username, username) || other.username == username)&&(identical(other.name, name) || other.name == name)&&(identical(other.plan, plan) || other.plan == plan)&&(identical(other.company, company) || other.company == company)&&(identical(other.role, role) || other.role == role)&&(identical(other.tier, tier) || other.tier == tier)&&(identical(other.paid, paid) || other.paid == paid)&&(identical(other.maxServers, maxServers) || other.maxServers == maxServers)&&(identical(other.expiresAt, expiresAt) || other.expiresAt == expiresAt)&&(identical(other.active, active) || other.active == active));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,username,name,plan,company,role,expiresAt,active);
+int get hashCode => Object.hash(runtimeType,username,name,plan,company,role,tier,paid,maxServers,expiresAt,active);
 
 @override
 String toString() {
-  return 'Account(username: $username, name: $name, plan: $plan, company: $company, role: $role, expiresAt: $expiresAt, active: $active)';
+  return 'Account(username: $username, name: $name, plan: $plan, company: $company, role: $role, tier: $tier, paid: $paid, maxServers: $maxServers, expiresAt: $expiresAt, active: $active)';
 }
 
 
@@ -600,7 +604,7 @@ abstract mixin class $AccountCopyWith<$Res>  {
   factory $AccountCopyWith(Account value, $Res Function(Account) _then) = _$AccountCopyWithImpl;
 @useResult
 $Res call({
- String username, String? name, Plan? plan, String? company, Role? role, DateTime? expiresAt, bool active
+ String username, String? name, Plan? plan, String? company, Role? role, Tier? tier, bool paid, int? maxServers, DateTime? expiresAt, bool active
 });
 
 
@@ -617,14 +621,17 @@ class _$AccountCopyWithImpl<$Res>
 
 /// Create a copy of Account
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? username = null,Object? name = freezed,Object? plan = freezed,Object? company = freezed,Object? role = freezed,Object? expiresAt = freezed,Object? active = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? username = null,Object? name = freezed,Object? plan = freezed,Object? company = freezed,Object? role = freezed,Object? tier = freezed,Object? paid = null,Object? maxServers = freezed,Object? expiresAt = freezed,Object? active = null,}) {
   return _then(_self.copyWith(
 username: null == username ? _self.username : username // ignore: cast_nullable_to_non_nullable
 as String,name: freezed == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
 as String?,plan: freezed == plan ? _self.plan : plan // ignore: cast_nullable_to_non_nullable
 as Plan?,company: freezed == company ? _self.company : company // ignore: cast_nullable_to_non_nullable
 as String?,role: freezed == role ? _self.role : role // ignore: cast_nullable_to_non_nullable
-as Role?,expiresAt: freezed == expiresAt ? _self.expiresAt : expiresAt // ignore: cast_nullable_to_non_nullable
+as Role?,tier: freezed == tier ? _self.tier : tier // ignore: cast_nullable_to_non_nullable
+as Tier?,paid: null == paid ? _self.paid : paid // ignore: cast_nullable_to_non_nullable
+as bool,maxServers: freezed == maxServers ? _self.maxServers : maxServers // ignore: cast_nullable_to_non_nullable
+as int?,expiresAt: freezed == expiresAt ? _self.expiresAt : expiresAt // ignore: cast_nullable_to_non_nullable
 as DateTime?,active: null == active ? _self.active : active // ignore: cast_nullable_to_non_nullable
 as bool,
   ));
@@ -711,10 +718,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String username,  String? name,  Plan? plan,  String? company,  Role? role,  DateTime? expiresAt,  bool active)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String username,  String? name,  Plan? plan,  String? company,  Role? role,  Tier? tier,  bool paid,  int? maxServers,  DateTime? expiresAt,  bool active)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _Account() when $default != null:
-return $default(_that.username,_that.name,_that.plan,_that.company,_that.role,_that.expiresAt,_that.active);case _:
+return $default(_that.username,_that.name,_that.plan,_that.company,_that.role,_that.tier,_that.paid,_that.maxServers,_that.expiresAt,_that.active);case _:
   return orElse();
 
 }
@@ -732,10 +739,10 @@ return $default(_that.username,_that.name,_that.plan,_that.company,_that.role,_t
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String username,  String? name,  Plan? plan,  String? company,  Role? role,  DateTime? expiresAt,  bool active)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String username,  String? name,  Plan? plan,  String? company,  Role? role,  Tier? tier,  bool paid,  int? maxServers,  DateTime? expiresAt,  bool active)  $default,) {final _that = this;
 switch (_that) {
 case _Account():
-return $default(_that.username,_that.name,_that.plan,_that.company,_that.role,_that.expiresAt,_that.active);case _:
+return $default(_that.username,_that.name,_that.plan,_that.company,_that.role,_that.tier,_that.paid,_that.maxServers,_that.expiresAt,_that.active);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -752,10 +759,10 @@ return $default(_that.username,_that.name,_that.plan,_that.company,_that.role,_t
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String username,  String? name,  Plan? plan,  String? company,  Role? role,  DateTime? expiresAt,  bool active)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String username,  String? name,  Plan? plan,  String? company,  Role? role,  Tier? tier,  bool paid,  int? maxServers,  DateTime? expiresAt,  bool active)?  $default,) {final _that = this;
 switch (_that) {
 case _Account() when $default != null:
-return $default(_that.username,_that.name,_that.plan,_that.company,_that.role,_that.expiresAt,_that.active);case _:
+return $default(_that.username,_that.name,_that.plan,_that.company,_that.role,_that.tier,_that.paid,_that.maxServers,_that.expiresAt,_that.active);case _:
   return null;
 
 }
@@ -767,7 +774,7 @@ return $default(_that.username,_that.name,_that.plan,_that.company,_that.role,_t
 @JsonSerializable()
 
 class _Account extends Account {
-  const _Account({required this.username, this.name, this.plan, this.company, this.role, this.expiresAt, required this.active}): super._();
+  const _Account({required this.username, this.name, this.plan, this.company, this.role, this.tier, this.paid = false, this.maxServers, this.expiresAt, required this.active}): super._();
   factory _Account.fromJson(Map<String, dynamic> json) => _$AccountFromJson(json);
 
 @override final  String username;
@@ -778,7 +785,14 @@ class _Account extends Account {
 @override final  String? company;
 /// Null for a free trial and an account without a plan.
 @override final  Role? role;
-/// Null when the plan has no end.
+/// What was chosen in the registration, or paid for.
+@override final  Tier? tier;
+/// Whether [expiresAt] is the end of paid time.
+@override@JsonKey() final  bool paid;
+/// Null when there is no limit.
+@override final  int? maxServers;
+/// Null when the plan has no end. A paid company stays active for a few
+/// days longer.
 @override final  DateTime? expiresAt;
 /// False when the plan has ended.
 @override final  bool active;
@@ -796,16 +810,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _Account&&(identical(other.username, username) || other.username == username)&&(identical(other.name, name) || other.name == name)&&(identical(other.plan, plan) || other.plan == plan)&&(identical(other.company, company) || other.company == company)&&(identical(other.role, role) || other.role == role)&&(identical(other.expiresAt, expiresAt) || other.expiresAt == expiresAt)&&(identical(other.active, active) || other.active == active));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _Account&&(identical(other.username, username) || other.username == username)&&(identical(other.name, name) || other.name == name)&&(identical(other.plan, plan) || other.plan == plan)&&(identical(other.company, company) || other.company == company)&&(identical(other.role, role) || other.role == role)&&(identical(other.tier, tier) || other.tier == tier)&&(identical(other.paid, paid) || other.paid == paid)&&(identical(other.maxServers, maxServers) || other.maxServers == maxServers)&&(identical(other.expiresAt, expiresAt) || other.expiresAt == expiresAt)&&(identical(other.active, active) || other.active == active));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,username,name,plan,company,role,expiresAt,active);
+int get hashCode => Object.hash(runtimeType,username,name,plan,company,role,tier,paid,maxServers,expiresAt,active);
 
 @override
 String toString() {
-  return 'Account(username: $username, name: $name, plan: $plan, company: $company, role: $role, expiresAt: $expiresAt, active: $active)';
+  return 'Account(username: $username, name: $name, plan: $plan, company: $company, role: $role, tier: $tier, paid: $paid, maxServers: $maxServers, expiresAt: $expiresAt, active: $active)';
 }
 
 
@@ -816,7 +830,7 @@ abstract mixin class _$AccountCopyWith<$Res> implements $AccountCopyWith<$Res> {
   factory _$AccountCopyWith(_Account value, $Res Function(_Account) _then) = __$AccountCopyWithImpl;
 @override @useResult
 $Res call({
- String username, String? name, Plan? plan, String? company, Role? role, DateTime? expiresAt, bool active
+ String username, String? name, Plan? plan, String? company, Role? role, Tier? tier, bool paid, int? maxServers, DateTime? expiresAt, bool active
 });
 
 
@@ -833,14 +847,17 @@ class __$AccountCopyWithImpl<$Res>
 
 /// Create a copy of Account
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? username = null,Object? name = freezed,Object? plan = freezed,Object? company = freezed,Object? role = freezed,Object? expiresAt = freezed,Object? active = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? username = null,Object? name = freezed,Object? plan = freezed,Object? company = freezed,Object? role = freezed,Object? tier = freezed,Object? paid = null,Object? maxServers = freezed,Object? expiresAt = freezed,Object? active = null,}) {
   return _then(_Account(
 username: null == username ? _self.username : username // ignore: cast_nullable_to_non_nullable
 as String,name: freezed == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
 as String?,plan: freezed == plan ? _self.plan : plan // ignore: cast_nullable_to_non_nullable
 as Plan?,company: freezed == company ? _self.company : company // ignore: cast_nullable_to_non_nullable
 as String?,role: freezed == role ? _self.role : role // ignore: cast_nullable_to_non_nullable
-as Role?,expiresAt: freezed == expiresAt ? _self.expiresAt : expiresAt // ignore: cast_nullable_to_non_nullable
+as Role?,tier: freezed == tier ? _self.tier : tier // ignore: cast_nullable_to_non_nullable
+as Tier?,paid: null == paid ? _self.paid : paid // ignore: cast_nullable_to_non_nullable
+as bool,maxServers: freezed == maxServers ? _self.maxServers : maxServers // ignore: cast_nullable_to_non_nullable
+as int?,expiresAt: freezed == expiresAt ? _self.expiresAt : expiresAt // ignore: cast_nullable_to_non_nullable
 as DateTime?,active: null == active ? _self.active : active // ignore: cast_nullable_to_non_nullable
 as bool,
   ));

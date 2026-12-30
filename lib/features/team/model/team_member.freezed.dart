@@ -16,7 +16,7 @@ T _$identity<T>(T value) => value;
 mixin _$TeamMember {
 
  int get id;/// The email address.
- String get username; String? get name; Role get role;/// Whether the signed-in user may remove this one.
+ String get username; String? get name; Role get role; DateTime get createdAt;/// Whether the signed-in user may remove this one.
  bool get removable;
 /// Create a copy of TeamMember
 /// with the given fields replaced by the non-null parameter values.
@@ -30,16 +30,16 @@ $TeamMemberCopyWith<TeamMember> get copyWith => _$TeamMemberCopyWithImpl<TeamMem
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is TeamMember&&(identical(other.id, id) || other.id == id)&&(identical(other.username, username) || other.username == username)&&(identical(other.name, name) || other.name == name)&&(identical(other.role, role) || other.role == role)&&(identical(other.removable, removable) || other.removable == removable));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is TeamMember&&(identical(other.id, id) || other.id == id)&&(identical(other.username, username) || other.username == username)&&(identical(other.name, name) || other.name == name)&&(identical(other.role, role) || other.role == role)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.removable, removable) || other.removable == removable));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,username,name,role,removable);
+int get hashCode => Object.hash(runtimeType,id,username,name,role,createdAt,removable);
 
 @override
 String toString() {
-  return 'TeamMember(id: $id, username: $username, name: $name, role: $role, removable: $removable)';
+  return 'TeamMember(id: $id, username: $username, name: $name, role: $role, createdAt: $createdAt, removable: $removable)';
 }
 
 
@@ -50,7 +50,7 @@ abstract mixin class $TeamMemberCopyWith<$Res>  {
   factory $TeamMemberCopyWith(TeamMember value, $Res Function(TeamMember) _then) = _$TeamMemberCopyWithImpl;
 @useResult
 $Res call({
- int id, String username, String? name, Role role, bool removable
+ int id, String username, String? name, Role role, DateTime createdAt, bool removable
 });
 
 
@@ -67,13 +67,14 @@ class _$TeamMemberCopyWithImpl<$Res>
 
 /// Create a copy of TeamMember
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? username = null,Object? name = freezed,Object? role = null,Object? removable = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? username = null,Object? name = freezed,Object? role = null,Object? createdAt = null,Object? removable = null,}) {
   return _then(_self.copyWith(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as int,username: null == username ? _self.username : username // ignore: cast_nullable_to_non_nullable
 as String,name: freezed == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
 as String?,role: null == role ? _self.role : role // ignore: cast_nullable_to_non_nullable
-as Role,removable: null == removable ? _self.removable : removable // ignore: cast_nullable_to_non_nullable
+as Role,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
+as DateTime,removable: null == removable ? _self.removable : removable // ignore: cast_nullable_to_non_nullable
 as bool,
   ));
 }
@@ -159,10 +160,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int id,  String username,  String? name,  Role role,  bool removable)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int id,  String username,  String? name,  Role role,  DateTime createdAt,  bool removable)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _TeamMember() when $default != null:
-return $default(_that.id,_that.username,_that.name,_that.role,_that.removable);case _:
+return $default(_that.id,_that.username,_that.name,_that.role,_that.createdAt,_that.removable);case _:
   return orElse();
 
 }
@@ -180,10 +181,10 @@ return $default(_that.id,_that.username,_that.name,_that.role,_that.removable);c
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int id,  String username,  String? name,  Role role,  bool removable)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int id,  String username,  String? name,  Role role,  DateTime createdAt,  bool removable)  $default,) {final _that = this;
 switch (_that) {
 case _TeamMember():
-return $default(_that.id,_that.username,_that.name,_that.role,_that.removable);case _:
+return $default(_that.id,_that.username,_that.name,_that.role,_that.createdAt,_that.removable);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -200,10 +201,10 @@ return $default(_that.id,_that.username,_that.name,_that.role,_that.removable);c
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int id,  String username,  String? name,  Role role,  bool removable)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int id,  String username,  String? name,  Role role,  DateTime createdAt,  bool removable)?  $default,) {final _that = this;
 switch (_that) {
 case _TeamMember() when $default != null:
-return $default(_that.id,_that.username,_that.name,_that.role,_that.removable);case _:
+return $default(_that.id,_that.username,_that.name,_that.role,_that.createdAt,_that.removable);case _:
   return null;
 
 }
@@ -215,7 +216,7 @@ return $default(_that.id,_that.username,_that.name,_that.role,_that.removable);c
 @JsonSerializable()
 
 class _TeamMember implements TeamMember {
-  const _TeamMember({required this.id, required this.username, this.name, required this.role, required this.removable});
+  const _TeamMember({required this.id, required this.username, this.name, required this.role, required this.createdAt, required this.removable});
   factory _TeamMember.fromJson(Map<String, dynamic> json) => _$TeamMemberFromJson(json);
 
 @override final  int id;
@@ -223,6 +224,7 @@ class _TeamMember implements TeamMember {
 @override final  String username;
 @override final  String? name;
 @override final  Role role;
+@override final  DateTime createdAt;
 /// Whether the signed-in user may remove this one.
 @override final  bool removable;
 
@@ -239,16 +241,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _TeamMember&&(identical(other.id, id) || other.id == id)&&(identical(other.username, username) || other.username == username)&&(identical(other.name, name) || other.name == name)&&(identical(other.role, role) || other.role == role)&&(identical(other.removable, removable) || other.removable == removable));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _TeamMember&&(identical(other.id, id) || other.id == id)&&(identical(other.username, username) || other.username == username)&&(identical(other.name, name) || other.name == name)&&(identical(other.role, role) || other.role == role)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.removable, removable) || other.removable == removable));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,username,name,role,removable);
+int get hashCode => Object.hash(runtimeType,id,username,name,role,createdAt,removable);
 
 @override
 String toString() {
-  return 'TeamMember(id: $id, username: $username, name: $name, role: $role, removable: $removable)';
+  return 'TeamMember(id: $id, username: $username, name: $name, role: $role, createdAt: $createdAt, removable: $removable)';
 }
 
 
@@ -259,7 +261,7 @@ abstract mixin class _$TeamMemberCopyWith<$Res> implements $TeamMemberCopyWith<$
   factory _$TeamMemberCopyWith(_TeamMember value, $Res Function(_TeamMember) _then) = __$TeamMemberCopyWithImpl;
 @override @useResult
 $Res call({
- int id, String username, String? name, Role role, bool removable
+ int id, String username, String? name, Role role, DateTime createdAt, bool removable
 });
 
 
@@ -276,13 +278,14 @@ class __$TeamMemberCopyWithImpl<$Res>
 
 /// Create a copy of TeamMember
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? username = null,Object? name = freezed,Object? role = null,Object? removable = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? username = null,Object? name = freezed,Object? role = null,Object? createdAt = null,Object? removable = null,}) {
   return _then(_TeamMember(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as int,username: null == username ? _self.username : username // ignore: cast_nullable_to_non_nullable
 as String,name: freezed == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
 as String?,role: null == role ? _self.role : role // ignore: cast_nullable_to_non_nullable
-as Role,removable: null == removable ? _self.removable : removable // ignore: cast_nullable_to_non_nullable
+as Role,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
+as DateTime,removable: null == removable ? _self.removable : removable // ignore: cast_nullable_to_non_nullable
 as bool,
   ));
 }

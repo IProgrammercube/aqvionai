@@ -4,13 +4,25 @@ import 'package:flutter/services.dart';
 import 'package:aqvionai/features/auth/model/registration.dart';
 import 'package:aqvionai/features/servers/view/servers_theme.dart';
 
-/// Samples, until the owner has decided on plans and prices.
+/// Samples, until the owner has decided on plans and prices. The backend has
+/// its own list, which decides what is really charged.
 const _tiers = [
+  (
+    tier: Tier.solo,
+    name: "Solo",
+    audience: "For one person",
+    price: "₹1",
+    benefits: [
+      "Up to 5 servers",
+      "Your own servers and keys",
+      "Terminal, files and live activity",
+    ],
+  ),
   (
     tier: Tier.alpha,
     name: "Alpha",
     audience: "For small teams",
-    price: "₹999",
+    price: "₹2",
     benefits: [
       "Up to 5 servers",
       "Up to 3 users",
@@ -22,7 +34,7 @@ const _tiers = [
     tier: Tier.beta,
     name: "Beta",
     audience: "For growing companies",
-    price: "₹2,999",
+    price: "₹3",
     benefits: [
       "Up to 25 servers",
       "Up to 15 users",
@@ -35,7 +47,7 @@ const _tiers = [
     tier: Tier.gamma,
     name: "Gamma",
     audience: "For large companies",
-    price: "₹9,999",
+    price: "₹5",
     benefits: [
       "Unlimited servers",
       "Unlimited users",
@@ -149,7 +161,7 @@ class EmailCodeStep extends StatelessWidget {
       );
 }
 
-/// Choice of the paid plan. No payment is taken yet.
+/// Choice of the paid plan. It is paid after the registration, or later.
 class TierStep extends StatelessWidget {
   const TierStep({
     super.key,
@@ -175,26 +187,14 @@ class TierStep extends StatelessWidget {
           const _Title("Step 3 of 3", "Choose your plan"),
           const SizedBox(height: 4),
           const Text(
-            "Sample plans and prices. No payment is taken now.",
+            "Sample plans and prices. You can pay after this step or later.",
             style: _bodyStyle,
           ),
           const SizedBox(height: 20),
-          LayoutBuilder(
-            builder: (context, constraints) => constraints.maxWidth < 760
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 14,
-                    children: [for (final tier in _tiers) _card(tier)],
-                  )
-                : IntrinsicHeight(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: 16,
-                      children: [
-                        for (final tier in _tiers) Expanded(child: _card(tier)),
-                      ],
-                    ),
-                  ),
+          TierCards(
+            tiers: const [Tier.alpha, Tier.beta, Tier.gamma],
+            selected: selected,
+            onSelected: isLoading ? null : onSelected,
           ),
           if (error case final error?)
             Padding(
@@ -222,6 +222,49 @@ class TierStep extends StatelessWidget {
           ),
         ],
       );
+}
+
+/// Plans to choose from, side by side when there is room.
+class TierCards extends StatelessWidget {
+  const TierCards({
+    super.key,
+    required this.tiers,
+    required this.selected,
+    required this.onSelected,
+    this.prices = const {},
+  });
+
+  final List<Tier> tiers;
+  final Tier? selected;
+
+  /// Null while nothing can be chosen.
+  final ValueChanged<Tier>? onSelected;
+
+  /// Prices from the backend, instead of the samples.
+  final Map<Tier, String> prices;
+
+  @override
+  Widget build(BuildContext context) {
+    final cards = [
+      for (final tier in _tiers)
+        if (tiers.contains(tier.tier)) _card(tier),
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) => constraints.maxWidth < 760
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 14,
+              children: cards,
+            )
+          : IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 16,
+                children: [for (final card in cards) Expanded(child: card)],
+              ),
+            ),
+    );
+  }
 
   Widget _card(
       ({
@@ -244,7 +287,7 @@ class TierStep extends StatelessWidget {
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: isLoading ? null : () => onSelected(tier.tier),
+          onTap: onSelected == null ? null : () => onSelected!(tier.tier),
           child: Padding(
             padding: const EdgeInsets.all(20),
             child: Column(
@@ -274,14 +317,14 @@ class TierStep extends StatelessWidget {
                 const SizedBox(height: 14),
                 Text.rich(
                   TextSpan(
-                    text: tier.price,
+                    text: prices[tier.tier] ?? tier.price,
                     style: const TextStyle(
                         color: serversText,
                         fontSize: 28,
                         fontWeight: FontWeight.bold),
                     children: const [
                       TextSpan(
-                        text: " / month",
+                        text: " / 30 days",
                         style: TextStyle(
                             color: serversMutedText,
                             fontSize: 14,

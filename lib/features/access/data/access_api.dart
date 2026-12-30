@@ -19,6 +19,12 @@ abstract class AccessApi {
   @GET('/api/v1/access-requests')
   Future<List<AccessRequest>> list();
 
+  @GET('/api/v1/access-requests/mine')
+  Future<List<AccessRequest>> listOwn();
+
+  @POST('/api/v1/access-requests/mine/seen')
+  Future<void> markSeen(@Field() String until);
+
   @POST('/api/v1/access-requests/{id}/approve')
   Future<void> approve(@Path('id') int id);
 

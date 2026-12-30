@@ -6,6 +6,8 @@ import 'package:aqvionai/features/auth/view/company_steps.dart';
 import 'package:aqvionai/features/auth/view/countries.dart';
 import 'package:aqvionai/features/auth/view/legal_texts.dart';
 import 'package:aqvionai/features/auth/view_model/registration_view_model.dart';
+import 'package:aqvionai/features/billing/view/payment_panel.dart';
+import 'package:aqvionai/features/billing/view_model/payment_view_model.dart';
 import 'package:aqvionai/features/servers/view/servers_theme.dart';
 
 /// The steps of a company. A free trial has only the details.
@@ -43,6 +45,14 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
   bool _disclaimerAccepted = false;
 
   bool get _isCompany => _type == Plan.enterprise;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(() {
+      if (mounted) ref.read(paymentViewModelProvider.notifier).clearResult();
+    });
+  }
 
   @override
   void dispose() {
@@ -163,9 +173,10 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
             children: [
               Text(
                 _isCompany
-                    ? "We now check your company. Once it is approved, log in "
-                        "with ${state.registeredEmail}. Nothing has been "
-                        "charged."
+                    ? "Pay for ${_tier!.label} now to start at once. Or pay "
+                        "later: we then check your company first, and you "
+                        "can log in with ${state.registeredEmail} once it is "
+                        "approved."
                     : "Your 14-day trial has started. Log in with "
                         "${state.registeredEmail} and your password.",
                 style: const TextStyle(
@@ -176,13 +187,27 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                 "use its earlier password.",
                 style: TextStyle(color: serversMutedText, fontSize: 13.5),
               ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: FilledButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text("Go to login"),
+              if (_isCompany)
+                PaymentPanel(
+                  payLabel: "Pay now",
+                  onPay: () => ref
+                      .read(paymentViewModelProvider.notifier)
+                      .payRegistration(
+                          state.registeredEmail!, _password.text, _tier!),
+                  paidText: "Your organisation is active",
+                  other: OutlinedButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text("Go to login"),
+                  ),
+                )
+              else
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: FilledButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text("Go to login"),
+                  ),
                 ),
-              ),
             ],
           ),
         ],
@@ -273,7 +298,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
             points: const [
               "Admin, sub-admins, users and groups",
               "Only admins add servers and keys",
-              "Starts after our approval",
+              "Starts when paid, or after our approval",
             ],
           ),
         ),

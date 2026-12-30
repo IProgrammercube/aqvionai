@@ -38,6 +38,7 @@ Map<String, dynamic> _$RegistrationRequestToJson(
 const _$PlanEnumMap = {Plan.trial: 'TRIAL', Plan.enterprise: 'ENTERPRISE'};
 
 const _$TierEnumMap = {
+  Tier.solo: 'SOLO',
   Tier.alpha: 'ALPHA',
   Tier.beta: 'BETA',
   Tier.gamma: 'GAMMA',
@@ -59,6 +60,9 @@ _Account _$AccountFromJson(Map<String, dynamic> json) => _Account(
   plan: $enumDecodeNullable(_$PlanEnumMap, json['plan']),
   company: json['company'] as String?,
   role: $enumDecodeNullable(_$RoleEnumMap, json['role']),
+  tier: $enumDecodeNullable(_$TierEnumMap, json['tier']),
+  paid: json['paid'] as bool? ?? false,
+  maxServers: (json['maxServers'] as num?)?.toInt(),
   expiresAt: json['expiresAt'] == null
       ? null
       : DateTime.parse(json['expiresAt'] as String),
@@ -71,6 +75,9 @@ Map<String, dynamic> _$AccountToJson(_Account instance) => <String, dynamic>{
   'plan': _$PlanEnumMap[instance.plan],
   'company': instance.company,
   'role': _$RoleEnumMap[instance.role],
+  'tier': _$TierEnumMap[instance.tier],
+  'paid': instance.paid,
+  'maxServers': instance.maxServers,
   'expiresAt': instance.expiresAt?.toIso8601String(),
   'active': instance.active,
 };

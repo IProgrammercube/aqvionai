@@ -148,6 +148,48 @@ void main() {
     expect(find.byType(ServerLoginScreen), findsOneWidget);
   });
 
+  testWidgets('a company can pay right after registering', (tester) async {
+    backend.confirmationRequired = false;
+    await open(tester, 'Register as Enterprise');
+    await fill(tester, {
+      'Enter organisation name': 'My Company',
+      'Enter your name': 'Priya Sharma',
+      'name@example.com': 'priya@company.example',
+      'Enter password': 'a-test-password',
+      'Enter it again': 'a-test-password',
+    });
+    await choose(tester, 'Number of users', '11 to 50');
+    await choose(tester, 'Country', 'Algeria');
+    await tapVisible(tester, find.byType(Checkbox).first);
+    await tapVisible(tester, find.byType(Checkbox).last);
+    await submit(tester, 'Continue');
+    await submit(tester, 'Skip for now');
+    await tapVisible(tester, find.text('Beta'));
+    await submit(tester, 'Finish registration');
+    expect(find.text('Go to login'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Pay now'));
+    await tester.tap(find.text('Pay now'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(backend.startedPayments.single, {
+      'username': 'priya@company.example',
+      'password': 'a-test-password',
+    });
+    expect(openedPages, ['https://rzp.example/1']);
+    expect(find.text('Waiting for your payment…'), findsOneWidget);
+
+    backend.paymentStatus = 'PAID';
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    expect(find.text('Payment history'), findsNothing, reason: 'no login yet');
+    await tapAndSettle(tester, find.text('OK'));
+    expect(find.text('Your organisation is active until 15 February 2027.'),
+        findsOneWidget);
+    await tapVisible(tester, find.text('Go to login'));
+    expect(find.byType(ServerLoginScreen), findsOneWidget);
+  });
+
   for (final (type, button, result) in [
     (Plan.trial, 'Start free trial', 'Your account is ready'),
     (Plan.enterprise, 'Continue', 'Registration received'),
