@@ -5,10 +5,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 import 'package:aqvionai/core/ssh/connection_status.dart';
+import 'package:aqvionai/core/ssh/server_job.dart';
 import 'package:aqvionai/core/ssh/ssh_service.dart';
 import 'package:aqvionai/core/storage/local_files.dart';
 import 'package:aqvionai/features/installer/data/install_scripts.dart';
+import 'package:aqvionai/features/installer/data/jenkins_setup_script.dart';
 import 'package:aqvionai/features/installer/data/package_installer.dart';
+import 'package:aqvionai/features/installer/model/jenkins_setup.dart';
 import 'package:aqvionai/features/installer/model/server_disk.dart';
 import 'package:aqvionai/features/installer/model/server_package.dart';
 import 'package:aqvionai/features/servers/model/saved_server.dart';
@@ -229,6 +232,18 @@ class InstallerViewModel extends Notifier<InstallerState> {
 
   Future<void> uninstall(ServerPackage package) => _run(
       package, JobKind.uninstall, (info) => uninstallScript(package, info));
+
+  /// Sets up the Jenkins of this server. It restarts twice.
+  Future<void> configureJenkins(JenkinsSetup setup) => _run(
+      ServerPackage.jenkins,
+      JobKind.configure,
+      (info) => jenkinsSetupScript(setup, info));
+
+  /// Gives a user of the Jenkins at [host] a new password. It restarts once.
+  Future<void> updateJenkinsPassword(
+          String host, String name, String password) =>
+      _run(ServerPackage.jenkins, JobKind.password,
+          (info) => jenkinsPasswordScript(host, name, password, info));
 
   /// Finds what fills the disk.
   Future<SpaceReport> measureSpace() async => _ready.$1.measureSpace();

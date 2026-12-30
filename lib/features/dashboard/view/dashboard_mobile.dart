@@ -208,9 +208,10 @@ class _DashboardMobileState extends State<DashboardMobile> {
                 ),
 
 
-                const DashboardCard(
+                DashboardCard(
                     Icons.dock,
-                    "Docker"
+                    "Docker",
+                    onTap: () => openWindow(Navigator.of(context), WorkKind.docker)
                 ),
 
 

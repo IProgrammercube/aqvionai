@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -16,6 +18,7 @@ void main() {
       'host': '10.0.0.1',
       'port': 22,
       'username': 'ubuntu',
+      'sshKeyName': 'aws.pem',
     });
   });
 
@@ -25,6 +28,11 @@ void main() {
     await tester.ensureVisible(find.text(text).last);
     await tester.pumpAndSettle();
     await tapAndSettle(tester, find.text(text).last);
+  }
+
+  Future<void> chooseServer(WidgetTester tester) async {
+    await tapText(tester, 'Server');
+    await tapAndSettle(tester, find.text('web-1').last);
   }
 
   for (final size in const [Size(1248, 900), Size(320, 640)]) {
@@ -52,13 +60,19 @@ void main() {
       await tapText(tester, 'Configure Jenkins');
       expect(find.text('Choose a server first'), findsOneWidget);
 
-      await tapText(tester, 'Server');
-      await tapAndSettle(tester, find.text('web-1').last);
+      await chooseServer(tester);
       await tapText(tester, 'Configure Jenkins');
-      expect(find.textContaining('Nothing was sent to web-1'), findsOneWidget);
+      expect(find.textContaining('Jenkins is not installed on web-1'),
+          findsOneWidget);
+
+      ssh.installer.installed['jenkins'] = ('2.580.3', 'jenkins');
+      await tapText(tester, 'Configure Jenkins');
+      expect(find.text('Set up Jenkins on web-1?'), findsOneWidget);
       expect(find.textContaining('•  Git'), findsOneWidget);
       expect(find.textContaining('•  JFrog'), findsNothing);
-      await tapAndSettle(tester, find.text('OK'));
+      await tapAndSettle(tester, find.text('Cancel'));
+      expect(backend.releasedSecrets, isEmpty);
+      expect(ssh.installer.scripts, isEmpty);
 
       // What was typed is still there.
       await tester.ensureVisible(find.text('Edit'));
@@ -114,6 +128,28 @@ void main() {
     expect(find.text('Add Git'), findsOneWidget);
   });
 
+  testWidgets('a robot account of Quay is tested', (tester) async {
+    useScreenSize(tester, const Size(1248, 900));
+    await showSettled(tester, const ConnectionsScreen());
+    await tapText(tester, 'Quay');
+    await tapText(tester, 'Test connection');
+    expect(backend.testedConnections, isEmpty, reason: 'fields are missing');
+    await tester.enterText(field('Organisation or username'), 'my-company');
+    await tester.enterText(field('Robot account'), 'my-company+jenkins');
+    await tester.enterText(field('Robot token'), 'sample');
+    await tapText(tester, 'Test connection');
+    expect(find.text('Connected.'), findsOneWidget);
+    expect(backend.testedConnections.single, {
+      'details': {
+        'address': 'quay.io',
+        'organisation': 'my-company',
+        'robot': 'my-company+jenkins',
+      },
+      'secret': 'sample',
+    });
+    expect(backend.connections, isEmpty, reason: 'testing saves nothing');
+  });
+
   testWidgets('a failed start can be retried', (tester) async {
     backend.offline = true;
     await showSettled(tester, const ConnectionsScreen());
@@ -122,6 +158,132 @@ void main() {
     await tapAndSettle(tester, find.text('Try again'));
     expect(find.text('Add Git'), findsOneWidget);
   });
+
+  testWidgets('sets up Jenkins on the chosen server', (tester) async {
+    useScreenSize(tester, const Size(1248, 1400));
+    ssh.installer.installed['jenkins'] = ('2.580.3', 'jenkins');
+    void save(String kind, Map<String, String> details, bool hasSecret) =>
+        backend.connections[kind] = {
+          'kind': kind,
+          'details': details,
+          'hasSecret': hasSecret,
+        };
+    save('GIT', {
+      'provider': 'GitHub',
+      'address': 'https://github.com/a/shop.git',
+      'username': 'bot',
+      'branch': 'dev',
+    }, true);
+    save('QUAY', {
+      'address': 'quay.io',
+      'organisation': 'a',
+      'robot': 'a+jenkins',
+    }, true);
+    save('JENKINS', {
+      'username': 'boss',
+      'email': 'a@b.example',
+      'port': '8081',
+      'password': 'CREATE',
+    }, false);
+    await showSettled(tester, const ConnectionsScreen());
+    await tapAndSettle(tester, find.text('Configure Jenkins').first);
+    await chooseServer(tester);
+    await tapText(tester, 'Configure Jenkins');
+    final password = tester
+        .widget<SelectableText>(find.descendant(
+            of: find.byType(AlertDialog), matching: find.byType(SelectableText)))
+        .data!;
+    expect(password.length, 20);
+
+    await tester.tap(find.text('Set up Jenkins'));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(backend.releasedSecrets, ['GIT', 'QUAY']);
+    final script = ssh.installer.scripts.single;
+    final sent = jsonDecode(LineSplitter.split(script)
+        .firstWhere((line) => line.startsWith('{"url"'))) as Map;
+    expect(sent['url'], 'http://10.0.0.1:8081/');
+    expect(sent['user'], {
+      'name': 'boss',
+      'email': 'a@b.example',
+      'password': password,
+      'replace': false,
+    });
+    expect([for (final login in sent['logins'] as List) login['username']],
+        ['bot', 'a+jenkins']);
+    expect(sent['logins'][0]['secret'], 'secret of GIT');
+    expect(sent['variables'], {'QUAY_REGISTRY': 'quay.io', 'QUAY_NAMESPACE': 'a'});
+    expect(sent['job'], {
+      'name': 'shop',
+      'address': 'https://github.com/a/shop.git',
+      'branch': 'dev',
+    });
+    expect(find.text('Configuring Jenkins'), findsOneWidget);
+    expect(find.text(password), findsNothing);
+
+    ssh.installer.logs.last.write(
+        '@@step 0\n@@step 1\n@@result First job|shop\n@@exit 0\n');
+    await tester.pump();
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pumpAndSettle();
+    expect(find.text('Jenkins is configured'), findsOneWidget);
+    expect(find.textContaining('First job'), findsOneWidget);
+  });
+
+  for (final (isSaved, size) in const [
+    (true, Size(1248, 1400)),
+    (false, Size(320, 640)),
+  ]) {
+    testWidgets('the password is updated, saved in the app: $isSaved',
+        (tester) async {
+      useScreenSize(tester, size);
+      ssh.installer.installed['jenkins'] = ('2.580.3', 'jenkins');
+      await showSettled(tester, const ConnectionsScreen());
+      await tester.ensureVisible(find.text('Configure Jenkins').first);
+      await tapAndSettle(tester, find.text('Configure Jenkins').first);
+      await chooseServer(tester);
+      await tapText(tester, 'Update password');
+      expect(find.text('Add the Jenkins user first'), findsOneWidget);
+
+      backend.connections['JENKINS'] = {
+        'kind': 'JENKINS',
+        'details': {
+          'username': 'boss',
+          'email': 'a@b.example',
+          'port': '8081',
+          'password': isSaved ? 'OWN' : 'CREATE',
+        },
+        'hasSecret': isSaved,
+      };
+      await tester.pumpWidget(const SizedBox());
+      await showSettled(tester, const ConnectionsScreen());
+      await tester.ensureVisible(find.text('Configure Jenkins').first);
+      await tapAndSettle(tester, find.text('Configure Jenkins').first);
+      await chooseServer(tester);
+      await tapText(tester, 'Update password');
+      expect(find.text('New password for boss'), findsOneWidget);
+      expect(tester.widget<TextFormField>(field('New password'))
+          .controller!.text.length, 20);
+
+      await tester.enterText(field('New password'), 'short');
+      await tapText(tester, 'Update');
+      expect(find.text('Use at least 8 characters'), findsOneWidget);
+      expect(ssh.installer.scripts, isEmpty);
+
+      await tester.enterText(field('New password'), 'long enough');
+      await tester.tap(find.text('Update'));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(ssh.installer.scripts.single,
+          contains('{"name":"boss","password":"long enough"}'));
+      expect(ssh.installer.scripts.single, isNot(contains('createProject')));
+      expect(backend.connectionSecrets, isSaved ? ['long enough'] : isEmpty);
+      expect(backend.releasedSecrets, isEmpty);
+      expect(find.text('Updating the Jenkins password'), findsOneWidget);
+    });
+  }
 
   testWidgets('the password of Jenkins is asked for only when chosen',
       (tester) async {

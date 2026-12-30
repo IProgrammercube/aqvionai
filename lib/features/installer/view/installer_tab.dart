@@ -146,6 +146,7 @@ class _InstallerTabState extends ConsumerState<InstallerTab> {
         final progress = job == null
             ? null
             : JobProgress(
+                host: widget.server.host,
                 // A new job starts with new output.
                 key: ValueKey(job.plan),
                 job: job,
@@ -294,32 +295,47 @@ class _PackageGrid extends StatelessWidget {
         builder: (_, constraints) {
           final columns =
               ((constraints.maxWidth + _gap) / (300 + _gap)).floor().clamp(1, 3);
-          const packages = ServerPackage.values;
           return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: _gap,
             children: [
-              for (var i = 0; i < packages.length; i += columns)
-                IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: _gap,
-                    children: [
-                      for (var j = i; j < i + columns; j++)
-                        Expanded(
-                          child: j < packages.length
-                              ? PackageCard(
-                                  key: ValueKey(packages[j]),
-                                  package: packages[j],
-                                  info: info,
-                                  onTap: () => onChoose(packages[j]),
-                                )
-                              : const SizedBox.shrink(),
-                        ),
-                    ],
-                  ),
-                ),
+              ..._rows(columns, [
+                for (final package in ServerPackage.values)
+                  if (!package.isTool) package,
+              ]),
+              const Padding(
+                padding: EdgeInsets.only(top: 14),
+                child: Text('Tools', style: installerTitle),
+              ),
+              ..._rows(columns, [
+                for (final package in ServerPackage.values)
+                  if (package.isTool) package,
+              ]),
             ],
           );
         },
       );
+
+  List<Widget> _rows(int columns, List<ServerPackage> packages) => [
+        for (var i = 0; i < packages.length; i += columns)
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: _gap,
+              children: [
+                for (var j = i; j < i + columns; j++)
+                  Expanded(
+                    child: j < packages.length
+                        ? PackageCard(
+                            key: ValueKey(packages[j]),
+                            package: packages[j],
+                            info: info,
+                            onTap: () => onChoose(packages[j]),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+              ],
+            ),
+          ),
+      ];
 }

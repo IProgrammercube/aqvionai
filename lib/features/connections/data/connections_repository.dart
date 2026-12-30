@@ -17,6 +17,11 @@ class ConnectionsRepository {
       guardApiCall(
           () => _api.save(_name(kind), details, _orNull(secret)));
 
+  /// The saved password or token, only for setting up Jenkins and for
+  /// downloading images. Never show or store it.
+  Future<String> secret(ConnectionKind kind) async =>
+      (await guardApiCall(() => _api.secret(_name(kind))))['secret']!;
+
   Future<void> delete(ConnectionKind kind) =>
       guardApiCall(() => _api.delete(_name(kind)));
 

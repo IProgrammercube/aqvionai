@@ -1,47 +1,11 @@
 import 'dart:convert';
 
 import 'package:aqvionai/core/ssh/root_shell.dart';
-import 'package:aqvionai/core/ssh/server_text.dart';
+import 'package:aqvionai/core/ssh/server_job.dart';
 import 'package:aqvionai/core/ssh/ssh_service.dart';
 import 'package:aqvionai/features/installer/data/install_scripts.dart';
 import 'package:aqvionai/features/installer/model/server_disk.dart';
 import 'package:aqvionai/features/installer/model/server_package.dart';
-
-/// What a running job says.
-sealed class JobEvent {}
-
-class JobStep extends JobEvent {
-  JobStep(this.index);
-
-  final int index;
-}
-
-class JobOutput extends JobEvent {
-  JobOutput(this.line);
-
-  final String line;
-}
-
-/// The script's own explanation of why it stops.
-class JobProblem extends JobEvent {
-  JobProblem(this.message);
-
-  final String message;
-}
-
-/// Something to tell the user once everything has worked.
-class JobResult extends JobEvent {
-  JobResult(this.title, this.text);
-
-  final String title;
-  final String text;
-}
-
-class JobEnd extends JobEvent {
-  JobEnd(this.exitCode);
-
-  final int exitCode;
-}
 
 /// Installs software on a connected server. Methods throw an [SshException]
 /// with a message for the user if they fail.
@@ -51,20 +15,14 @@ class PackageInstaller {
   final SshConnection _connection;
   RootShell? _root;
 
-  /// Only root can write here, and it is emptied when the server restarts.
-  static const _folder = '/run/aqvion-installer';
-  static const _endMarker = '@@exit ';
-  static const _busyCode = 30;
-
-  /// True in [_folder] until the job has written how it ended.
-  static const _isRunning = '{ [ -f pid ] && kill -0 "\$(cat pid)" 2>/dev/null '
-      '&& ! tail -n 1 log | grep -q "^$_endMarker"; }';
+  late final _jobs = ServerJobs(_connection, 'aqvion-installer',
+      busyMessage: 'Another installation is still running on this server.',
+      failMessage: 'The server did not start the installation.');
 
   Future<ServerInfo> inspect() async {
     final root = _root ??= await RootShell.of(_connection);
     final result = await _connection.run(root.wrap('${inspectScript()}\n'
-        'if cd $_folder 2>/dev/null && $_isRunning; '
-        'then echo "job=\$(cat meta)"; fi'));
+        '${_jobs.reportScript}'));
     // With sudo, the script runs as root.
     final user = await _connection.run('id -un');
     final facts = <String, String>{};
@@ -186,69 +144,11 @@ class PackageInstaller {
 
   /// Starts [script] on the server, where it continues even if the connection
   /// is lost. Follow it with [follow].
-  Future<void> launch(JobPlan plan, String script) async {
-    final launcher = '''
-umask 077
-mkdir -p $_folder && cd $_folder || exit 1
-if $_isRunning; then exit $_busyCode; fi
-rm -f pid
-cat > script
-printf '%s' ${shellQuote(_encodePlan(plan))} > meta
-: > log
-( setsid bash -c '
-  echo \$\$ > pid
-  umask 022
-  (cd / && bash $_folder/script) >> log 2>&1 < /dev/null
-  code=\$?
-  echo "$_endMarker\$code" >> log
-  rm -f script pid
-' > /dev/null 2>&1 < /dev/null & )
-n=0
-while [ ! -s pid ] && [ ! -s log ] && [ \$n -lt 50 ]; do sleep 0.1; n=\$((n+1)); done
-''';
-    final result =
-        await _connection.run(_root!.wrap(launcher), input: script);
-    if (result.exitCode == _busyCode) {
-      throw const SshException(
-          'Another installation is still running on this server.');
-    }
-    if (result.exitCode != 0) {
-      throw const SshException('The server did not start the installation.');
-    }
-  }
+  Future<void> launch(JobPlan plan, String script) =>
+      _jobs.launch(_root!, _encodePlan(plan), script);
 
-  /// Reports the job from its beginning. Ends without a [JobEnd] if the
-  /// connection is lost or the server stopped the job.
-  Stream<JobEvent> follow() async* {
-    final process = await _connection.start(_root!.wrap(
-        'cd $_folder || exit 1; if pid=\$(cat pid 2>/dev/null); '
-        'then tail -n +1 -f --pid="\$pid" log; else cat log; fi'));
-    try {
-      await for (final line in serverLines(process.output)) {
-        if (line.startsWith(_endMarker)) {
-          yield JobEnd(
-              int.tryParse(line.substring(_endMarker.length).trim()) ?? 1);
-          return;
-        }
-        yield line.startsWith(stepMarker)
-            ? JobStep(
-                int.tryParse(line.substring(stepMarker.length).trim()) ?? 0)
-            : line.startsWith(problemMarker)
-                ? JobProblem(line.substring(problemMarker.length))
-                : line.startsWith(resultMarker)
-                    ? _result(line.substring(resultMarker.length))
-                    : JobOutput(cleanServerText(line));
-      }
-    } finally {
-      process.stop();
-    }
-  }
-
-  static JobResult _result(String line) {
-    final bar = line.indexOf('|');
-    return JobResult(
-        line.substring(0, bar < 0 ? line.length : bar), line.substring(bar + 1));
-  }
+  /// See [ServerJobs.follow].
+  Stream<JobEvent> follow() => _jobs.follow(_root!);
 
   static String _encodePlan(JobPlan plan) =>
       [plan.package?.name ?? '-', plan.kind.name, ...plan.steps].join('|');

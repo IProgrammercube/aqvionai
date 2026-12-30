@@ -39,6 +39,18 @@ enum ServerPackage {
     afterRemoval: 'All versions listed here are removed. Programs that need '
         'Java stop working.',
   ),
+  jenkins(
+    label: 'Jenkins',
+    description: 'Builds, tests and delivers software by itself.',
+    hasService: true,
+    note: 'Uses Java 21 or 25, and installs Java 21 if neither is there. To '
+        'open it, allow port $jenkinsPort in the firewall of your cloud '
+        'provider, but only from your own address. To build from Git, '
+        'install Git here too.',
+    diskGigabytes: 2,
+    afterRemoval: 'Jobs and settings stay in /var/lib/jenkins. Java stays '
+        'too.',
+  ),
   nodejs(
     label: 'Node.js',
     description: 'Runs JavaScript apps. Includes npm.',
@@ -80,6 +92,80 @@ enum ServerPackage {
     description: 'Fast cache. Newer systems use Valkey, which works the same.',
     hasService: true,
     afterRemoval: 'Apps that use it stop working.',
+  ),
+  python(
+    label: 'Python',
+    description: 'Runs Python programs. Includes pip and venv.',
+    isTool: true,
+    note: 'Installs the version that your Linux offers. Use venv for your own projects, so that they don\'t change the system.',
+    afterRemoval: 'Only pip and venv are removed. Python itself stays, as Linux needs it.',
+  ),
+  zip(
+    label: 'Zip and Unzip',
+    description: 'Packs and opens .zip files, also those made with WinZip.',
+    isTool: true,
+    afterRemoval: 'The File Manager may no longer be able to extract .zip files.',
+  ),
+  vim(
+    label: 'Vim',
+    description: 'Text editor for the terminal.',
+    isTool: true,
+    afterRemoval: 'Your files and settings stay.',
+  ),
+  nano(
+    label: 'Nano',
+    description: 'Simple text editor for the terminal.',
+    isTool: true,
+    afterRemoval: 'Your files and settings stay.',
+  ),
+  curl(
+    label: 'curl',
+    description: 'Sends web requests and downloads files.',
+    isTool: true,
+    afterRemoval: 'Scripts that use it stop working, and so do some parts of this app, such as Configure Jenkins.',
+  ),
+  wget(
+    label: 'Wget',
+    description: 'Downloads files from the web.',
+    isTool: true,
+    afterRemoval: 'Scripts that use it stop working.',
+  ),
+  maven(
+    label: 'Maven',
+    description: 'Builds Java projects.',
+    isTool: true,
+    note: 'Your Linux may add its own Java for it.',
+    afterRemoval: 'Builds that use it stop working. Downloaded libraries stay in the .m2 folders.',
+  ),
+  ansible(
+    label: 'Ansible',
+    description: 'Sets up many servers with playbooks.',
+    isTool: true,
+    afterRemoval: 'Your playbooks stay as they are.',
+  ),
+  jq(
+    label: 'jq',
+    description: 'Reads and changes JSON in the terminal.',
+    isTool: true,
+    afterRemoval: 'Scripts that use it stop working.',
+  ),
+  tmux(
+    label: 'tmux',
+    description: 'Keeps terminal sessions running after you leave.',
+    isTool: true,
+    afterRemoval: 'Its open sessions end.',
+  ),
+  rsync(
+    label: 'rsync',
+    description: 'Copies folders between servers, only what changed.',
+    isTool: true,
+    afterRemoval: 'Backups and copies that use it stop working.',
+  ),
+  tree(
+    label: 'tree',
+    description: 'Shows folders as a tree in the terminal.',
+    isTool: true,
+    afterRemoval: 'Nothing else changes.',
   );
 
   const ServerPackage({
@@ -88,6 +174,7 @@ enum ServerPackage {
     required this.afterRemoval,
     this.note,
     this.hasService = false,
+    this.isTool = false,
     this.versions = const [],
     this.defaultVersion,
     this.diskGigabytes = 1,
@@ -103,6 +190,9 @@ enum ServerPackage {
 
   /// Whether it runs in the background.
   final bool hasService;
+
+  /// Small helpers for the terminal and for scripts, shown on their own.
+  final bool isTool;
 
   /// Main versions to choose from, besides the latest unless there is a
   /// [defaultVersion].
@@ -125,6 +215,9 @@ typedef InstalledPackage = ({String version, List<String> packages});
 
 /// Sets JAVA_HOME and PATH for everyone who signs in.
 const javaPathFile = '/etc/profile.d/aqvion-java.sh';
+
+/// Where Jenkins answers.
+const jenkinsPort = 8080;
 
 /// Version of Node.js that is downloaded into a folder.
 const nodeFolderVersion = '24';
@@ -177,7 +270,7 @@ typedef InstallOptions = ({
   ServerLocation? swap,
 });
 
-enum JobKind { install, ownScript, uninstall, cleanUp }
+enum JobKind { install, ownScript, uninstall, cleanUp, configure, password }
 
 /// Something that runs on the server, with the names of its steps. [package]
 /// is null when cleaning up.

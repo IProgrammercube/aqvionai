@@ -85,11 +85,6 @@ class _ConnectionFormState extends ConsumerState<ConnectionForm> {
   }
 
   void _test() {
-    if (_kind != ConnectionKind.git) {
-      setState(() => _result = const ConnectionTest(
-          ok: false, message: "Testing works only for Git so far."));
-      return;
-    }
     if (!_formKey.currentState!.validate()) return;
     _run(() => ref
         .read(connectionsViewModelProvider.notifier)

@@ -18,6 +18,7 @@ class WorkspaceBar extends ConsumerWidget {
     WorkKind.activity: (Icons.bar_chart_rounded, 'Activity'),
     WorkKind.services: (Icons.miscellaneous_services_rounded, 'Services'),
     WorkKind.installer: (Icons.inventory_2_rounded, 'Installer'),
+    WorkKind.docker: (Icons.directions_boat_filled, 'Docker'),
   };
 
   @override

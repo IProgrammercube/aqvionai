@@ -85,7 +85,8 @@ enum ConnectionKind {
     secret: "Robot token",
     fields: [
       ConnectionField("address", "Quay address", initial: "quay.io", check: _address),
-      ConnectionField("organisation", "Organisation", hint: "my-company", check: _noSpaces),
+      ConnectionField("organisation", "Organisation or username",
+          hint: "my-company", check: _noSpaces),
       ConnectionField("robot", "Robot account",
           hint: "my-company+jenkins", check: _robot),
     ],

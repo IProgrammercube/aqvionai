@@ -17,6 +17,7 @@ import 'package:aqvionai/core/storage/local_files.dart';
 import 'package:aqvionai/main.dart';
 
 import 'fake_activity.dart';
+import 'fake_docker.dart';
 import 'fake_files.dart';
 import 'fake_installer.dart';
 import 'fake_services.dart';
@@ -33,6 +34,9 @@ class FakeBackend implements HttpClientAdapter {
   final List<Map<String, dynamic>> testedConnections = [];
   Map<String, dynamic> connectionTest = {'ok': true, 'message': 'Connected.'};
   String? connectionProblem;
+
+  /// Kinds whose secret was fetched for setting up Jenkins.
+  final List<String> releasedSecrets = [];
   final List<String?> authorization = [];
   bool sessionExpired = false;
   bool offline = false;
@@ -114,6 +118,9 @@ class FakeBackend implements HttpClientAdapter {
     if (options.path.contains('/connections')) {
       final kind = options.path.split('/').elementAtOrNull(4) ?? '';
       switch (options.method) {
+        case 'GET' when kind.isNotEmpty:
+          releasedSecrets.add(kind);
+          return _json({'secret': 'secret of $kind'});
         case 'GET':
           return _json(connections.values.toList());
         case 'DELETE':
@@ -263,6 +270,7 @@ class FakeSsh implements SshService {
   final FakeActivity activity;
   final services = FakeServices();
   final installer = FakeInstaller();
+  final docker = FakeDocker();
 
   /// How packing a folder ends. Null if the connection is lost.
   int? packExitCode = 0;
@@ -346,6 +354,7 @@ class FakeConnection implements SshConnection, SshShell {
   Future<SshResult> run(String command,
           {String input = '',
           Duration timeout = const Duration(minutes: 2)}) async =>
+      _ssh.docker.run(command, input) ??
       _ssh.installer.run(command, input) ??
       _ssh.services.run(command) ??
       _ssh.activity.run(command) ??
@@ -353,7 +362,8 @@ class FakeConnection implements SshConnection, SshShell {
 
   @override
   Future<SshProcess> start(String command) async {
-    if (_ssh.installer.start(command) ?? _ssh.services.start(command)
+    if (_ssh.docker.start(command) ??
+            _ssh.installer.start(command) ?? _ssh.services.start(command)
         case final log?) {
       return log;
     }

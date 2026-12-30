@@ -47,6 +47,7 @@ class DashboardMenu extends ConsumerStatefulWidget {
 
 class _DashboardMenuState extends ConsumerState<DashboardMenu> {
   bool _serversOpen = false;
+  bool _dockerOpen = false;
 
   void _open(Widget screen) {
     final navigator = Navigator.of(context);
@@ -159,34 +160,26 @@ class _DashboardMenuState extends ConsumerState<DashboardMenu> {
                     onTap: () => setState(() => _serversOpen = !_serversOpen),
                   ),
                   if (_serversOpen)
-                    Container(
-                      margin: const EdgeInsets.only(left: 28, bottom: 6),
-                      padding: const EdgeInsets.only(left: 12),
-                      decoration: const BoxDecoration(
-                        border: Border(
-                            left: BorderSide(color: _line, width: 2)),
-                      ),
-                      child: Column(
-                        children: [
-                          if (canManageServers)
-                            _SubItem(
-                              icon: Icons.add_circle_outline,
-                              title: "Add Server",
-                              onTap: () => _open(const AddServerScreen()),
-                            ),
+                    _SubItems(
+                      children: [
+                        if (canManageServers)
                           _SubItem(
-                            icon: Icons.format_list_bulleted,
-                            title: "Server List",
-                            onTap: () => _open(const ServerListScreen()),
+                            icon: Icons.add_circle_outline,
+                            title: "Add Server",
+                            onTap: () => _open(const AddServerScreen()),
                           ),
-                          _SubItem(
-                            icon: Icons.language,
-                            title: "Web Server",
-                            soon: true,
-                            onTap: () => _comingSoon("Web Server"),
-                          ),
-                        ],
-                      ),
+                        _SubItem(
+                          icon: Icons.format_list_bulleted,
+                          title: "Server List",
+                          onTap: () => _open(const ServerListScreen()),
+                        ),
+                        _SubItem(
+                          icon: Icons.language,
+                          title: "Web Server",
+                          soon: true,
+                          onTap: () => _comingSoon("Web Server"),
+                        ),
+                      ],
                     ),
                   _MenuItem(
                     icon: Icons.terminal_rounded,
@@ -195,11 +188,36 @@ class _DashboardMenuState extends ConsumerState<DashboardMenu> {
                     description: "Run commands over SSH, with history.",
                     onTap: () => _work(WorkKind.terminal),
                   ),
-                  _soonItem(
-                      Icons.directions_boat_filled,
-                      const Color(0xFF0284C7),
-                      "Docker Management",
-                      "Containers, images, volumes, networks, logs & docker compose."),
+                  _MenuItem(
+                    icon: Icons.directions_boat_filled,
+                    color: const Color(0xFF0284C7),
+                    title: "Docker",
+                    description: "See, run and update containers.",
+                    expanded: _dockerOpen,
+                    onTap: () => setState(() => _dockerOpen = !_dockerOpen),
+                  ),
+                  if (_dockerOpen)
+                    _SubItems(
+                      children: [
+                        _SubItem(
+                          icon: Icons.rocket_launch_outlined,
+                          title: "Simple Deploy",
+                          onTap: () => _work(WorkKind.docker),
+                        ),
+                        _SubItem(
+                          icon: Icons.build_outlined,
+                          title: "Build from Git",
+                          soon: true,
+                          onTap: () => _comingSoon("Build from Git"),
+                        ),
+                        _SubItem(
+                          icon: Icons.layers_outlined,
+                          title: "Images",
+                          soon: true,
+                          onTap: () => _comingSoon("Images"),
+                        ),
+                      ],
+                    ),
                   _soonItem(
                       Icons.hub_rounded,
                       const Color(0xFF4F46E5),
@@ -476,6 +494,23 @@ class _MenuItem extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The items of an open menu item.
+class _SubItems extends StatelessWidget {
+  const _SubItems({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(left: 28, bottom: 6),
+        padding: const EdgeInsets.only(left: 12),
+        decoration: const BoxDecoration(
+          border: Border(left: BorderSide(color: _line, width: 2)),
+        ),
+        child: Column(children: children),
+      );
 }
 
 class _SubItem extends StatelessWidget {

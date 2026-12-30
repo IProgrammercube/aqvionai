@@ -8,9 +8,16 @@ import 'package:aqvionai/features/installer/view_model/installer_view_model.dart
 
 /// The steps of a job and what the server says.
 class JobProgress extends StatelessWidget {
-  const JobProgress({super.key, required this.job, required this.isConnected});
+  const JobProgress(
+      {super.key,
+      required this.job,
+      required this.isConnected,
+      required this.host});
 
   final InstallJob job;
+
+  /// Address of the server.
+  final String host;
   final bool isConnected;
 
   @override
@@ -26,19 +33,28 @@ class JobProgress extends StatelessWidget {
       JobOutcome.running => switch (kind) {
           JobKind.cleanUp => 'Freeing up space',
           JobKind.uninstall => 'Uninstalling $label',
+          JobKind.configure => 'Configuring $label',
+          JobKind.password => 'Updating the $label password',
           _ => 'Installing $label',
         },
       JobOutcome.succeeded => switch (kind) {
           JobKind.cleanUp => 'Space was freed up',
           JobKind.uninstall => '$label was uninstalled',
+          JobKind.configure => '$label is configured',
+          JobKind.password => 'The $label password is updated',
           _ => '$label is installed',
         },
       JobOutcome.failed => switch (kind) {
           JobKind.cleanUp => 'Freeing up space did not work',
           JobKind.uninstall => '$label was not uninstalled',
+          JobKind.configure => 'Configuring $label did not work',
+          JobKind.password => 'Updating the $label password did not work',
           _ => 'Installing $label did not work',
         },
     };
+    final showsJenkins = job.plan.package == ServerPackage.jenkins &&
+        kind == JobKind.install &&
+        job.outcome == JobOutcome.succeeded;
     return InstallerCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -59,7 +75,7 @@ class JobProgress extends StatelessWidget {
             borderRadius: BorderRadius.circular(4),
           ),
           for (final (i, step) in job.plan.steps.indexed)
-            _Step(number: i + 1, title: step, status: _status(i)),
+            JobStepRow(number: i + 1, title: step, status: JobStepStatus.of(i, job.step, job.outcome)),
           if (job.message case final message?)
             Container(
               width: double.infinity,
@@ -71,7 +87,7 @@ class JobProgress extends StatelessWidget {
               child: SelectableText(message,
                   style: const TextStyle(color: filesRed, height: 1.4)),
             ),
-          if (job.results.isNotEmpty)
+          if (job.results.isNotEmpty || showsJenkins)
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(12),
@@ -83,6 +99,12 @@ class JobProgress extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 6,
                 children: [
+                  if (showsJenkins)
+                    PathLine(
+                      title: 'Open Jenkins in your browser',
+                      path:
+                          '${Uri(scheme: 'http', host: host, port: jenkinsPort)}',
+                    ),
                   for (final (:title, :text) in job.results)
                     PathLine(title: title, path: text),
                   if (job.plan.package == ServerPackage.java)
@@ -102,62 +124,63 @@ class JobProgress extends StatelessWidget {
                   : 'Reconnect to see how it went.',
               style: const TextStyle(color: installerMuted, fontSize: 13),
             ),
-          _Output(lines: job.lines),
+          ServerOutput(lines: job.lines),
         ],
       ),
     );
   }
-
-  _StepStatus _status(int index) => index < job.step
-      ? _StepStatus.done
-      : index > job.step
-          ? (job.outcome == JobOutcome.failed
-              ? _StepStatus.skipped
-              : _StepStatus.waiting)
-          : job.outcome == JobOutcome.failed
-              ? _StepStatus.failed
-              : _StepStatus.running;
 }
 
-enum _StepStatus {
+enum JobStepStatus {
   done('Done'),
   running('Running'),
   waiting('Waiting'),
   failed('Failed'),
   skipped('Not run');
 
-  const _StepStatus(this.label);
+  const JobStepStatus(this.label);
+
+  /// Of step [index] in a job that has come to step [current].
+  factory JobStepStatus.of(int index, int current, JobOutcome outcome) =>
+      index < current
+          ? done
+          : index > current
+              ? (outcome == JobOutcome.failed ? skipped : waiting)
+              : outcome == JobOutcome.failed
+                  ? failed
+                  : running;
 
   final String label;
 }
 
-class _Step extends StatelessWidget {
-  const _Step(
-      {required this.number, required this.title, required this.status});
+class JobStepRow extends StatelessWidget {
+  const JobStepRow(
+      {super.key,
+      required this.number, required this.title, required this.status});
 
   final int number;
   final String title;
-  final _StepStatus status;
+  final JobStepStatus status;
 
   @override
   Widget build(BuildContext context) {
     final isActive =
-        status == _StepStatus.running || status == _StepStatus.failed;
+        status == JobStepStatus.running || status == JobStepStatus.failed;
     return Row(
       spacing: 12,
       children: [
         CircleAvatar(
           radius: 14,
           backgroundColor: switch (status) {
-            _StepStatus.done => installerGreen,
-            _StepStatus.running => filesBlue,
-            _StepStatus.failed => filesRed,
+            JobStepStatus.done => installerGreen,
+            JobStepStatus.running => filesBlue,
+            JobStepStatus.failed => filesRed,
             _ => const Color(0xFF64748B),
           },
           child: switch (status) {
-            _StepStatus.done =>
+            JobStepStatus.done =>
               const Icon(Icons.check_rounded, size: 17, color: Colors.white),
-            _StepStatus.failed =>
+            JobStepStatus.failed =>
               const Icon(Icons.close_rounded, size: 17, color: Colors.white),
             _ => Text('$number',
                 style: const TextStyle(
@@ -178,17 +201,40 @@ class _Step extends StatelessWidget {
 }
 
 /// Shows the newest lines, unless the user has scrolled up.
-class _Output extends StatefulWidget {
-  const _Output({required this.lines});
+class ServerOutput extends StatefulWidget {
+  const ServerOutput({
+    super.key,
+    required this.lines,
+    this.height = 260,
+    this.emptyText = 'Waiting for the server...',
+  });
 
   final List<String> lines;
 
+  /// Null to fill the room.
+  final double? height;
+  final String emptyText;
+
   @override
-  State<_Output> createState() => _OutputState();
+  State<ServerOutput> createState() => _ServerOutputState();
 }
 
-class _OutputState extends State<_Output> {
+class _ServerOutputState extends State<ServerOutput> {
   final _scroll = ScrollController();
+
+  /// What is shown while the user reads older lines, so that new ones don't
+  /// push them away. Null while the newest are shown.
+  List<String>? _held;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(() {
+      final isAtNewest = _scroll.offset < 30;
+      if (isAtNewest == (_held == null)) return;
+      setState(() => _held = isAtNewest ? null : widget.lines);
+    });
+  }
 
   @override
   void dispose() {
@@ -198,11 +244,11 @@ class _OutputState extends State<_Output> {
 
   @override
   Widget build(BuildContext context) {
-    final lines = widget.lines;
+    final lines = _held ?? widget.lines;
     return Stack(
       children: [
         Container(
-          height: 260,
+          height: widget.height,
           width: double.infinity,
           decoration: BoxDecoration(
             color: const Color(0xFF0F172A),
@@ -217,7 +263,7 @@ class _OutputState extends State<_Output> {
               itemCount: lines.isEmpty ? 1 : lines.length,
               itemBuilder: (_, i) => Text(
                 lines.isEmpty
-                    ? 'Waiting for the server...'
+                    ? widget.emptyText
                     : lines[lines.length - 1 - i],
                 style: filesMono.copyWith(
                     color: const Color(0xFFE2E8F0), fontSize: 12.5),

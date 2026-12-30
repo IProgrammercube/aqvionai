@@ -1,3 +1,4 @@
+import 'package:aqvionai/core/ssh/server_job.dart';
 import 'package:aqvionai/core/ssh/ssh_service.dart' show shellQuote;
 import 'package:aqvionai/features/installer/model/server_disk.dart';
 import 'package:aqvionai/features/installer/model/server_package.dart';
@@ -5,12 +6,6 @@ import 'package:aqvionai/features/installer/model/server_package.dart';
 /// [steps] are the titles that the user sees. The script says when each of
 /// them begins.
 typedef InstallScript = ({List<String> steps, String text});
-
-const stepMarker = '@@step ';
-const problemMarker = '@@problem ';
-
-/// Something to tell the user at the end, as `title|text`.
-const resultMarker = '@@result ';
 
 /// `pkg` changes packages, `exists` tells whether one is offered and `pick`
 /// returns the first that is.
@@ -44,7 +39,7 @@ pick() { for name in "$@"; do if exists "$name"; then echo "$name"; return 0; fi
 String _functions(LinuxFamily family) =>
     _start + (family == LinuxFamily.debian ? _debian : _redHat);
 
-InstallScript _join(LinuxFamily family, List<(String, String)> parts) => (
+InstallScript joinSteps(LinuxFamily family, List<(String, String)> parts) => (
       steps: [for (final (title, _) in parts) title],
       text: [
         _functions(family),
@@ -103,10 +98,11 @@ InstallScript installScript(
           'settings in /etc/docker/daemon.json, so its folder can\'t be '
           'chosen here."; fi',
     if (options.swap case final swap?) _swap(swap),
+    if (package == ServerPackage.jenkins) _jenkinsPortCheck,
     isDebian ? 'pkg update' : 'echo "Nothing else to prepare"',
   ].join('\n');
   if (location != null && package.folderUse == FolderUse.program) {
-    return _join(family, [
+    return joinSteps(family, [
       ('Prepare the server', prepare),
       (
         'Download to ${location.path}',
@@ -118,11 +114,15 @@ InstallScript installScript(
     ]);
   }
   final dataFolder = location?.path ?? info.folders[package];
-  return _join(family, [
+  return joinSteps(family, [
     ('Prepare the server', prepare),
     // Amazon Linux has Docker in its own repository.
     if (isDocker && family != LinuxFamily.amazon)
       ('Add Docker repository', _dockerRepository(info)),
+    if (package == ServerPackage.jenkins) ...[
+      ('Prepare Java for Jenkins', _jenkinsJava(family)),
+      ('Add Jenkins repository', _jenkinsRepository(family)),
+    ],
     ('Install packages', _packages(package, family, options)),
     if (isDocker && dataFolder != null)
       ('Set the data folder', _dockerFolder(dataFolder)),
@@ -140,6 +140,8 @@ systemctl ${options.startOnBoot ? 'enable' : 'disable'} "\$service"${isDocker &&
 systemctl is-active "\$service"
 ''',
       ),
+    if (package == ServerPackage.jenkins)
+      ('Check that Jenkins answers', _jenkinsCheck),
     if (isDocker && options.withoutSudo)
       (
         'Allow Docker without sudo',
@@ -159,6 +161,105 @@ done
     ('Verify installation', _verify(package)),
   ]);
 }
+
+const _jenkinsPortCheck = '''
+if command -v ss >/dev/null && ss -ltn | awk '{ print \$4 }' | grep -q ':$jenkinsPort\$'; then
+  stop "Another program already uses port $jenkinsPort, which Jenkins needs. Stop that program first."
+fi
+''';
+
+/// Settings of the Jenkins service made by this app.
+const jenkinsSettings = '/etc/systemd/system/jenkins.service.d';
+
+/// Jenkins runs only on some versions of Java. It gets one of its own if the
+/// server's usual one does not suit, which stays as it is.
+String _jenkinsJava(LinuxFamily family) {
+  final package = switch (family) {
+    LinuxFamily.debian => 'openjdk-21-jre-headless',
+    LinuxFamily.redHat => 'java-21-openjdk-headless',
+    LinuxFamily.amazon => 'java-21-amazon-corretto-headless',
+  };
+  return '''
+suits() {
+  [ -x "\$1" ] || return 1
+  case "\$("\$1" -version 2>&1 | sed -n 's/.*version "\\([0-9]*\\).*/\\1/p')" in 21|25) return 0;; esac
+  return 1
+}
+# The names without the exact version stay the same after updates.
+find_java() {
+  for java in "\$(command -v java)" /usr/lib/jvm/jre-21/bin/java /usr/lib/jvm/java-21*/bin/java /usr/lib/jvm/jre-25/bin/java /usr/lib/jvm/java-25*/bin/java; do
+    if suits "\$java"; then return 0; fi
+  done
+  java=
+  return 1
+}
+if ! find_java; then
+  exists $package || stop "Jenkins needs Java 21 or 25, which this Linux does not offer. Install Java 21 with this app first, and choose a folder for it."
+  pkg install ${family == LinuxFamily.debian ? '--no-remove ' : ''}$package
+  find_java || stop "Java 21 was installed, but not found afterwards."
+fi
+echo "Jenkins will use \$java"
+"\$java" -version 2>&1
+mkdir -p $jenkinsSettings
+# Small servers need longer than usual for the first start.
+cat > $jenkinsSettings/aqvion.conf <<END
+[Service]
+Environment="JENKINS_JAVA_CMD=\$java"
+TimeoutStartSec=10min
+END
+''';
+}
+
+/// The long-term support releases, from the Jenkins project. Packages are
+/// checked against its key.
+String _jenkinsRepository(LinuxFamily family) =>
+    family == LinuxFamily.debian
+        ? '''
+if grep -rqs pkg.jenkins.io /etc/apt/sources.list /etc/apt/sources.list.d; then
+  echo "Already there"
+else
+  pkg install --no-remove ca-certificates curl
+  install -m 0755 -d /etc/apt/keyrings
+  curl -fsSL https://pkg.jenkins.io/debian-stable/jenkins.io-2026.key -o /etc/apt/keyrings/jenkins.asc
+  chmod a+r /etc/apt/keyrings/jenkins.asc
+  echo "deb [signed-by=/etc/apt/keyrings/jenkins.asc] https://pkg.jenkins.io/debian-stable binary/" > /etc/apt/sources.list.d/jenkins.list
+  echo "Added pkg.jenkins.io"
+fi
+pkg update
+'''
+        : '''
+if grep -rqs pkg.jenkins.io /etc/yum.repos.d; then
+  echo "Already there"
+else
+  cat > /etc/yum.repos.d/jenkins.repo <<'END'
+[jenkins]
+name=Jenkins-stable
+baseurl=https://pkg.jenkins.io/rpm-stable
+gpgkey=https://pkg.jenkins.io/rpm-stable/repodata/repomd.xml.key
+enabled=1
+gpgcheck=1
+repo_gpgcheck=1
+END
+  echo "Added pkg.jenkins.io"
+fi
+''';
+
+/// Its first password is only pointed to, so that it is in no log.
+const _jenkinsCheck = '''
+n=0
+until code=\$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$jenkinsPort/login) && [ "\$code" = 200 ]; do
+  n=\$((n+1))
+  [ \$n -lt 60 ] || stop "Jenkins runs, but does not answer on port $jenkinsPort."
+  sleep 2
+done
+echo "Jenkins answers on port $jenkinsPort"
+if [ -s /var/lib/jenkins/secrets/initialAdminPassword ]; then
+  echo "${resultMarker}Show the first password in the terminal with|sudo cat /var/lib/jenkins/secrets/initialAdminPassword"
+fi
+if systemctl is-active --quiet firewalld 2>/dev/null; then
+  echo "${resultMarker}This server has its own firewall. Open the port with|sudo firewall-cmd --permanent --add-port=$jenkinsPort/tcp && sudo firewall-cmd --reload"
+fi
+''';
 
 /// [findHome] is a script that sets `home` to the folder of Java.
 String _javaPath(String findHome) => '''
@@ -249,7 +350,7 @@ ${isJava ? '' : 'echo "$resultMarker${package.label} was installed in|\$folder"'
 
 /// Removes only what [kinds] name.
 InstallScript cleanUpScript(ServerInfo info, Set<CleanupKind> kinds) =>
-    _join(info.family!, [
+    joinSteps(info.family!, [
       for (final kind in CleanupKind.values)
         if (kinds.contains(kind))
           (
@@ -291,7 +392,7 @@ true
 /// Runs what the user wrote instead of the automatic installation.
 InstallScript ownScript(
         ServerPackage package, ServerInfo info, String script) =>
-    _join(info.family!, [
+    joinSteps(info.family!, [
       (
         'Run your script',
         // A shell of its own, so that `exit` and settings in it end with it.
@@ -302,7 +403,7 @@ InstallScript ownScript(
     ]);
 
 InstallScript uninstallScript(ServerPackage package, ServerInfo info) =>
-    _join(info.family!, [
+    joinSteps(info.family!, [
       ('Check what is removed', _removalCheck(package, info.family!)),
       (
         'Remove ${package.label}',
@@ -316,7 +417,12 @@ if [ -n "\$folder" ]; then
   rm -f $_records/${package.name}
   echo "Removed \$folder"
 fi
-${package == ServerPackage.java ? 'rm -f $javaPathFile' : ''}
+${switch (package) {
+          ServerPackage.java => 'rm -f $javaPathFile',
+          ServerPackage.jenkins =>
+            'rm -rf $jenkinsSettings\nsystemctl daemon-reload',
+          _ => '',
+        }}
 ''',
       ),
       (
@@ -426,6 +532,8 @@ $install "docker-ce${version == null ? '' : '-$version.*'}" "docker-ce-cli${vers
       firstOf([['java-$version-openjdk-devel']]),
     (ServerPackage.java, LinuxFamily.amazon) =>
       firstOf([['java-$version-amazon-corretto-devel']]),
+    // Jenkins draws charts and needs fonts for that.
+    (ServerPackage.jenkins, _) => '$install fontconfig jenkins',
     (ServerPackage.nodejs, LinuxFamily.amazon) => '''
 node=\$(pick nodejs24 nodejs22 nodejs20) || stop "This Linux does not offer Node.js."
 $install "\$node" "\$node-npm"
@@ -443,6 +551,26 @@ $install "\$node" "\$node-npm"
       firstOf([['postgresql17-server', 'postgresql16-server', 'postgresql15-server']]),
     (ServerPackage.redis, LinuxFamily.debian) => firstOf([['redis-server']]),
     (ServerPackage.redis, _) => firstOf([['redis', 'valkey', 'redis6']]),
+    (ServerPackage.python, LinuxFamily.debian) =>
+      firstOf([['python3'], ['python3-pip'], ['python3-venv']]),
+    // It has venv in the package of Python itself.
+    (ServerPackage.python, _) => firstOf([['python3'], ['python3-pip']]),
+    (ServerPackage.zip, _) => firstOf([['zip'], ['unzip']]),
+    (ServerPackage.vim, LinuxFamily.debian) => firstOf([['vim']]),
+    (ServerPackage.vim, _) => firstOf([['vim-enhanced']]),
+    (ServerPackage.wget, _) => firstOf([['wget', 'wget2-wget']]),
+    (ServerPackage.ansible, _) => firstOf([['ansible-core', 'ansible']]),
+    (
+      ServerPackage.nano ||
+          ServerPackage.curl ||
+          ServerPackage.maven ||
+          ServerPackage.jq ||
+          ServerPackage.tmux ||
+          ServerPackage.rsync ||
+          ServerPackage.tree,
+      _
+    ) =>
+      firstOf([[package.name]]),
   };
 }
 
@@ -470,6 +598,7 @@ String _patterns(ServerPackage package, LinuxFamily family) {
       ServerPackage.java => isDebian
           ? ['openjdk-*-jdk*', 'openjdk-*-jre*']
           : ['java-*-openjdk*', 'java-*-amazon-corretto*'],
+      ServerPackage.jenkins => ['jenkins'],
       ServerPackage.nodejs =>
         isDebian ? ['nodejs', 'npm'] : ['nodejs', 'nodejs[0-9]*', 'nodejs-npm', 'npm'],
       ServerPackage.git => isDebian ? ['git'] : ['git', 'git-core'],
@@ -479,6 +608,20 @@ String _patterns(ServerPackage package, LinuxFamily family) {
           ? ['postgresql', 'postgresql-[0-9]*']
           : ['postgresql-server', 'postgresql[0-9]*-server'],
       ServerPackage.redis => ['redis', 'redis-server', 'redis6', 'valkey'],
+      // Never Python itself, which Linux needs.
+      ServerPackage.python => ['python3-pip', 'python3-venv'],
+      ServerPackage.zip => ['zip', 'unzip'],
+      ServerPackage.vim => [isDebian ? 'vim' : 'vim-enhanced'],
+      ServerPackage.curl => isDebian ? ['curl'] : ['curl', 'curl-minimal'],
+      ServerPackage.wget => ['wget', 'wget2-wget'],
+      ServerPackage.ansible => ['ansible', 'ansible-core'],
+      ServerPackage.nano ||
+      ServerPackage.maven ||
+      ServerPackage.jq ||
+      ServerPackage.tmux ||
+      ServerPackage.rsync ||
+      ServerPackage.tree =>
+        [package.name],
     })
       shellQuote(pattern),
   ].join(' ');
@@ -491,6 +634,8 @@ String _version(ServerPackage package) => switch (package) {
       ServerPackage.podman => 'podman --version 2>/dev/null',
       ServerPackage.java =>
         '( if [ -r $javaPathFile ]; then . $javaPathFile; fi; java -version ) 2>&1 | grep -m1 version',
+      // Asking Jenkins itself would start Java each time.
+      ServerPackage.jenkins => _packageVersion('jenkins'),
       ServerPackage.nodejs => 'node --version 2>/dev/null',
       ServerPackage.git => 'git --version 2>/dev/null',
       ServerPackage.nginx => 'nginx -v 2>&1 | grep "nginx version"',
@@ -501,7 +646,30 @@ String _version(ServerPackage package) => switch (package) {
         r'for p in "$(command -v postgres)" /usr/lib/postgresql/*/bin/postgres; do [ ! -x "$p" ] || "$p" --version; done 2>/dev/null | sort -V | tail -1',
       ServerPackage.redis =>
         '{ redis-server --version || redis6-server --version || valkey-server --version; } 2>/dev/null | sed "s/.*v=//"',
+      // Nearly every Linux has Python, but not pip.
+      ServerPackage.python =>
+        'command -v pip3 >/dev/null && python3 --version 2>/dev/null',
+      ServerPackage.zip =>
+        'command -v zip >/dev/null && unzip -v 2>/dev/null | head -1',
+      // These two are slow to say it themselves.
+      ServerPackage.maven => _packageVersion('maven'),
+      ServerPackage.ansible => _packageVersion('ansible-core ansible'),
+      ServerPackage.tmux => 'tmux -V 2>/dev/null',
+      // Without the 2 of "Wget2".
+      ServerPackage.wget =>
+        "wget --version 2>/dev/null | grep -m1 -o ' [0-9][0-9.]*' | head -1",
+      ServerPackage.vim ||
+      ServerPackage.nano ||
+      ServerPackage.curl ||
+      ServerPackage.jq ||
+      ServerPackage.rsync ||
+      ServerPackage.tree =>
+        '${package.name} --version 2>/dev/null | grep -m1 "[0-9]"',
     };
+
+/// The version of the first of [names] that the system's packages contain.
+String _packageVersion(String names) =>
+    "{ rpm -q --qf '%{VERSION}\\n' $names || dpkg-query -W -f='\${db:Status-Abbrev} \${Version}\\n' $names | sed -n 's/^ii *//p'; } 2>/dev/null | grep -m1 '^[0-9]'";
 
 String _verify(ServerPackage package) => '''
 version=\$(${_version(package)}) || true

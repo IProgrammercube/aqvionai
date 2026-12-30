@@ -6,7 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:aqvionai/features/dashboard/view/dashboard_screen.dart';
 import 'package:aqvionai/features/installer/data/install_scripts.dart';
+import 'package:aqvionai/features/installer/data/jenkins_setup_script.dart';
 import 'package:aqvionai/features/installer/data/package_installer.dart';
+import 'package:aqvionai/features/installer/model/jenkins_setup.dart';
 import 'package:aqvionai/features/installer/model/server_disk.dart';
 import 'package:aqvionai/features/installer/model/server_package.dart';
 import 'package:aqvionai/features/installer/view/installer_tab.dart';
@@ -45,6 +47,21 @@ const allOptions = (
   withoutSudo: true,
   location: null,
   swap: (mount: '/', name: 'swap'),
+);
+
+const jenkinsSetup = JenkinsSetup(
+  host: '192.0.2.1',
+  user: JenkinsUser(
+    name: "o'neil",
+    email: 'a@b.example',
+    port: 8080,
+    password: "it's \$HOME",
+    replacesPassword: true,
+  ),
+  logins: [
+    JenkinsLogin(id: 'git-login', label: 'Git', username: 'bot', secret: "'"),
+  ],
+  repository: (address: 'https://github.com/a/b.git', branch: 'main'),
 );
 
 /// Opens the installer from the menu for the only server.
@@ -128,6 +145,9 @@ void main() {
         scripts['bash']!
           ..add(uninstallScript(package, info).text)
           ..add(installScript(package, info, allOptions).text)
+          ..add(jenkinsSetupScript(jenkinsSetup, info).text)
+          ..add(jenkinsPasswordScript('192.0.2.1', "o'neil", "it's \$HOME", info)
+              .text)
           ..add(cleanUpScript(info, {...CleanupKind.values}).text)
           ..add(removalPreview(package, info))
           ..add(ownScript(package, info, "echo 'it''s \$HOME'\r\n").text);
@@ -181,7 +201,26 @@ void main() {
       'Allow Docker without sudo',
       'Verify installation',
     ], reason: 'Amazon Linux has Docker itself');
+    expect(text(systems[0], ServerPackage.python), contains('python3-venv'));
+    expect(text(systems[2], ServerPackage.python),
+        allOf(contains('python3-pip'), isNot(contains('python3-venv)'))));
+    expect(uninstallScript(ServerPackage.python, systems[2]).text,
+        contains("installed 'python3-pip' 'python3-venv'"),
+        reason: 'Linux needs Python itself');
+    expect(text(systems[0], ServerPackage.vim), contains('pick vim)'));
+    expect(text(systems[2], ServerPackage.vim), contains('pick vim-enhanced)'));
     expect(systems[4].offers(ServerPackage.podman), isFalse);
+    expect(text(systems[0], ServerPackage.jenkins),
+        allOf(contains('debian-stable'), contains('openjdk-21-jre-headless')));
+    expect(installScript(ServerPackage.jenkins, systems[2], allOptions).steps, [
+      'Prepare the server',
+      'Prepare Java for Jenkins',
+      'Add Jenkins repository',
+      'Install packages',
+      'Start service',
+      'Check that Jenkins answers',
+      'Verify installation',
+    ]);
   });
 
   test('failures are explained in plain words', () {
@@ -196,7 +235,8 @@ void main() {
     await openInstaller(tester);
     expect(find.textContaining('Red Hat Enterprise Linux 9.6'), findsOneWidget);
     expect(find.text('Installed 2.47.3'), findsOneWidget);
-    expect(find.text('Not installed'), findsNWidgets(8));
+    expect(find.text('Not installed'), findsNWidgets(21));
+    expect(find.text('Tools'), findsOneWidget);
 
     await openPackage(tester, ServerPackage.docker);
     expect(find.text('192.0.2.1'), findsOneWidget);
@@ -231,6 +271,25 @@ void main() {
     expect(find.textContaining('Docker 29.10.2 is installed'), findsOneWidget);
     expect(find.text('Install Docker'), findsNothing);
     expect(find.text('Uninstall'), findsOneWidget);
+  });
+
+  testWidgets('installs Jenkins and says how to open it', (tester) async {
+    await openInstaller(tester);
+    await openPackage(tester, ServerPackage.jenkins);
+    expect(find.textContaining('only from your own address'), findsOneWidget);
+    await tapButton(tester, 'Install Jenkins');
+    expect(ssh.installer.scripts.single,
+        allOf(contains('pkg.jenkins.io/rpm-stable'), contains('JENKINS_JAVA_CMD')));
+    ssh.installer.installed['jenkins'] = ('2.580.3', 'jenkins');
+    job.write([for (var i = 0; i < 7; i++) '@@step $i\n'].join());
+    await arrive(tester);
+    expect(find.textContaining('http://192.0.2.1:8080'), findsNothing);
+    job.write('@@result Show the first password|sudo cat /secret\n@@exit 0\n');
+    await arrive(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('Jenkins is installed'), findsOneWidget);
+    expect(find.textContaining('http://192.0.2.1:8080'), findsOneWidget);
+    expect(find.textContaining('sudo cat /secret'), findsOneWidget);
   });
 
   testWidgets('explains why an installation failed', (tester) async {
@@ -372,7 +431,7 @@ void main() {
       'free': '1000000',
     };
     await openInstaller(tester);
-    expect(find.text('Not available'), findsNWidgets(8));
+    expect(find.text('Not available'), findsNWidgets(21));
     await openPackage(tester, ServerPackage.docker);
     expect(find.textContaining('Alpine Linux v3.22 is not supported'),
         findsOneWidget);

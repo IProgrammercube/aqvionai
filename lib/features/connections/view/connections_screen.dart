@@ -19,7 +19,7 @@ IconData _icon(ConnectionKind? kind) => switch (kind) {
 };
 
 /// Forms for Git, JFrog, registries and the Jenkins user, and a page that
-/// configures Jenkins with them. The latter is still a design.
+/// configures Jenkins with them.
 class ConnectionsScreen extends ConsumerStatefulWidget {
   const ConnectionsScreen({super.key});
 
@@ -165,9 +165,9 @@ class _PreviewNote extends StatelessWidget {
         Icon(Icons.info_outline_rounded, color: Color(0xFF92400E)),
         Expanded(
           child: Text(
-            "Logins are saved encrypted. Testing works for Git so far, "
-            "and Configure Jenkins is still a preview that sends "
-            "nothing.",
+            "Logins are saved encrypted. Testing one changes nothing at the "
+            "other side. Configure Jenkins gives the logins you choose to the "
+            "Jenkins of one server.",
             style: TextStyle(color: Color(0xFF92400E), height: 1.4),
           ),
         ),

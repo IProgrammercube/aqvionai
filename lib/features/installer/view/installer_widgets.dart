@@ -33,6 +33,10 @@ const installerTitle = TextStyle(fontSize: 18, fontWeight: FontWeight.w700);
         ),
       ServerPackage.podman => (Icons.widgets_rounded, const Color(0xFF7C3AED)),
       ServerPackage.java => (Icons.coffee_rounded, const Color(0xFFC2410C)),
+      ServerPackage.jenkins => (
+          Icons.engineering_rounded,
+          const Color(0xFFB45309)
+        ),
       ServerPackage.nodejs => (Icons.hexagon_rounded, const Color(0xFF15803D)),
       ServerPackage.git => (Icons.call_split_rounded, const Color(0xFFDC2626)),
       ServerPackage.nginx => (Icons.language_rounded, const Color(0xFF059669)),
@@ -42,6 +46,54 @@ const installerTitle = TextStyle(fontSize: 18, fontWeight: FontWeight.w700);
           const Color(0xFF1D4ED8)
         ),
       ServerPackage.redis => (Icons.bolt_rounded, const Color(0xFFB91C1C)),
+      ServerPackage.python => (
+          Icons.code_rounded,
+          const Color(0xFF1D4ED8)
+        ),
+      ServerPackage.zip => (
+          Icons.folder_zip_rounded,
+          const Color(0xFFB45309)
+        ),
+      ServerPackage.vim => (
+          Icons.edit_note_rounded,
+          const Color(0xFF15803D)
+        ),
+      ServerPackage.nano => (
+          Icons.edit_rounded,
+          const Color(0xFF7C3AED)
+        ),
+      ServerPackage.curl => (
+          Icons.swap_horiz_rounded,
+          const Color(0xFF0F766E)
+        ),
+      ServerPackage.wget => (
+          Icons.download_rounded,
+          const Color(0xFF0284C7)
+        ),
+      ServerPackage.maven => (
+          Icons.construction_rounded,
+          const Color(0xFFC2410C)
+        ),
+      ServerPackage.ansible => (
+          Icons.account_tree_rounded,
+          const Color(0xFFB91C1C)
+        ),
+      ServerPackage.jq => (
+          Icons.data_object_rounded,
+          const Color(0xFF4F46E5)
+        ),
+      ServerPackage.tmux => (
+          Icons.terminal_rounded,
+          const Color(0xFF334155)
+        ),
+      ServerPackage.rsync => (
+          Icons.sync_rounded,
+          const Color(0xFF059669)
+        ),
+      ServerPackage.tree => (
+          Icons.park_rounded,
+          const Color(0xFF4D7C0F)
+        ),
     };
 
 class PackageIcon extends StatelessWidget {

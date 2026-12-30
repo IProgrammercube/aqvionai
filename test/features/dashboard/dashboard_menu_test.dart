@@ -41,8 +41,8 @@ void main() {
     await showSettled(tester, const DashboardScreen());
 
     await tapAndSettle(tester, find.byTooltip('Open navigation menu'));
-    await tapAndSettle(tester, inMenu('Docker Management'));
-    expect(find.text('Docker Management is not available yet'), findsOneWidget);
+    await tapAndSettle(tester, inMenu('Kubernetes'));
+    expect(find.text('Kubernetes is not available yet'), findsOneWidget);
     expect(find.byType(DashboardMenu), findsNothing);
 
     await tapAndSettle(tester, find.byTooltip('Open navigation menu'));

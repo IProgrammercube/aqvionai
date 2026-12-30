@@ -46,7 +46,7 @@ lib/
   core/                     shared by several features
     network/                Dio and backend address, token interceptor, ApiException, opening the browser
     storage/                login token in secure storage, files on the user's device
-    ssh/                    SSH connection, shell, commands, files (SFTP), known server identities, key file picker
+    ssh/                    SSH connection, shell, commands, files (SFTP), jobs that go on without a connection, known server identities, key file picker
     widgets/                shared UI helpers
   features/
     auth/                   login and session
@@ -60,6 +60,7 @@ lib/
     terminal/               SSH terminal
     access/                 requests of users for access to servers, bell and approval
     connections/            Git, JFrog, registries and Jenkins user for configuring Jenkins
+    docker/                 containers of a server and Simple Deploy
     billing/                plan and payment: Plan & Billing, reminder on the dashboard
     team/                   users and roles of an organisation
     profile/                profile of the signed-in user, with subscription and payment history
@@ -68,7 +69,7 @@ lib/
       data/                 Retrofit API and repository
       view_model/           Riverpod view models with Freezed state
       view/                 screens and widgets
-docs/                       project documentation PDF (a snapshot, not updated automatically)
+docs/                       project documentation PDF (a snapshot, not updated automatically), study notes for the owner
 test/
   features/<feature>/       tests by feature
   support/test_app.dart     fake backend, storage and SSH
@@ -92,7 +93,7 @@ A screen that works on servers uses `ServerTabs` (`servers/view/server_tabs.dart
 
 Server screens are not pushed on the app's navigator. Add the screen to `WorkKind`, `WorkspaceHost` and `WorkspaceBar`, and open it with `openWindow`, or with `workspaceProvider` when the server is known. Each has its own navigator and stays alive while hidden, until its last tab is closed.
 
-Flow: Splash -> Login -> Dashboard -> Terminal / File Manager / Server Activity / Services & Logs / Package Installer / Add Server / Users & Roles.
+Flow: Splash -> Login -> Dashboard -> Terminal / File Manager / Server Activity / Services & Logs / Package Installer / Docker / Add Server / Users & Roles.
 
 ## Feature status
 
@@ -110,16 +111,17 @@ Flow: Splash -> Login -> Dashboard -> Terminal / File Manager / Server Activity 
 | File Manager | Built, awaiting owner confirmation | Choose a server, then browse in tabs: folder tree, disk space, view and edit text files (up to 1 MB), new folder, file and script, rename, move, upload, upload and extract a zip, extract, download, folder as zip, delete, and the user's cron jobs. No permissions or search |
 | Server Activity | Built, awaiting owner confirmation | Choose a server, then see it live in tabs: CPU (also per core), memory, swap, disks, network and disk speed, charts of the last 5 minutes, and processes with sort, search, Stop and Force stop. Can be paused; updates every 2, 5 or 10 seconds. |
 | Services & Logs | Done | Owner confirmed on the AWS server, which runs Red Hat Enterprise Linux 9 (2026-12-29). Choose a server, then see its services in tabs, failed ones first, updated every 5 seconds: filter, search, start, stop and restart. Live log of each service or the whole server, with search, errors only, copy and download, and the own log files of nginx, Apache, MySQL, MariaDB and Redis |
-| Package Installer | Built, awaiting owner confirmation | Choose a server, then install or uninstall Docker, Podman, Java, Node.js, Git, Nginx, MariaDB, PostgreSQL and Redis, with live steps and output. Checks system, rights, disk and memory first; can add 2 GB of swap on a chosen disk, free up disk space, choose a version (Docker, Java), choose a disk and folder (Docker's data, Java, Node.js) or run the user's own script. Sets `JAVA_HOME` and `PATH` for Java and shows where. A job runs on the server by itself, so it survives a lost connection |
-| Switching between server screens | Done | Owner confirmed (2026-12-29). Terminal, File Manager, Server Activity, Services & Logs and Package Installer stay open and connected while the user does something else. A bar at the bottom switches between them and Home. Back keeps a screen open; closing its last tab closes it. Logging out asks first |
+| Package Installer | Built, awaiting owner confirmation | Choose a server, then install or uninstall Docker, Podman, Java, Jenkins, Node.js, Git, Nginx, MariaDB, PostgreSQL and Redis, with live steps and output. Checks system, rights, disk and memory first; can add 2 GB of swap on a chosen disk, free up disk space, choose a version (Docker, Java), choose a disk and folder (Docker's data, Java, Node.js) or run the user's own script. Sets `JAVA_HOME` and `PATH` for Java and shows where. Jenkins is new; the owner's screenshot shows Docker 29 and Java 21 installed on the Red Hat server (2026-12-31). A job runs on the server by itself, so it survives a lost connection. New, under the heading Tools: Python with pip, Zip and Unzip, Vim, Nano, curl, Wget, Maven, Ansible, jq, tmux, rsync and tree |
+| Docker | Built, awaiting owner confirmation | Menu item with a submenu; Simple Deploy works, Build from Git and Images are marked Soon. Choose a server, then see its containers in tabs, those not working first with the reason in plain words, with version, ports, CPU and memory, updated every 8 seconds: live log with search, start, stop, restart, remove. Simple Deploy runs an image by name, version and ports, with optional settings, a folder to keep and a port only for the server itself. It uses the saved Quay or Docker login, shows live steps and the address. Update changes the version and whether other computers can reach the port; if the new one fails, the earlier one comes back |
+| Switching between server screens | Done | Owner confirmed (2026-12-29). Terminal, File Manager, Server Activity, Services & Logs, Package Installer and Docker stay open and connected while the user does something else. A bar at the bottom switches between them and Home. Back keeps a screen open; closing its last tab closes it. Logging out asks first |
 | Users & Roles | Built, awaiting owner confirmation | For companies only. The admin (who registered the company) and sub-admins see the organisation's users in a table with role, servers and date added, with figures and search, and add or remove them. A click on a user opens a page with details, servers they can connect to, and their requests, which can be decided there. Roles: Sub-admin, Platform Engineer, Read-write User. Only the admin can add or remove sub-admins. Servers belong to the organisation: admin and sub-admins add and remove them, the others see them and need approval to connect. No editing, groups or password change |
 | Access requests | Built, awaiting owner confirmation | A Platform Engineer or Read-write User sees the servers but can't connect. They ask with server name, project name and reason. Admin and sub-admins see a bell with the number waiting in the dashboard header (checked every 30 seconds), and approve, disapprove or take access away again. The user has a bell too, which counts new decisions and opens My requests; an open Server List then updates itself. Direct SSH is hidden from a user until one server is approved. Accounts without a company role, such as the owner's `admin` and free trials, are not affected |
 | Plan & Billing | Built, awaiting owner confirmation | Menu item with the current plan, plans to pay for and past payments. Razorpay's page opens in the browser; the app waits, and the backend decides whether the payment arrived. The page in the browser has a button back to the app (`aqvionai://payment`, macOS only). A company can pay right after registering, which also approves it, or pay later. The dashboard reminds in the last 7 days; when a plan has ended, Plan & Billing opens once after login. Only the company's admin or a single user pays. `admin` is never asked. Test payments only. Once the payment has arrived, the app says "Payment successful" on whatever screen the user is (owner's wish) |
 | My Profile | Built, awaiting owner confirmation | Opens from the name in the dashboard header or the menu: banner with name and role, plan, time left, servers in use, account details, what the role allows, subscription with a button to pay or renew, and payment history. Only whoever pays sees the payments. Nothing can be edited |
-| Jenkins & Connections | Saving and Git test built, awaiting owner confirmation; Configure Jenkins is design only | Forms for Git, JFrog, Docker registry, Quay and the Jenkins user, one entry each. The backend stores them, passwords and tokens encrypted and never returned. Test connection works for Git at GitHub, GitLab and Bitbucket. A page chooses a server and which entries its Jenkins gets, but sends nothing yet. For admins and sub-admins, and accounts without a role |
-| Docker, Kubernetes, Deployments, SSH Keys, Settings | Not started | Menu items only |
+| Jenkins & Connections | Configure Jenkins with Git confirmed by the owner on a real server (2026-12-31); the rest built, awaiting owner confirmation | Forms for Git, JFrog, Docker registry, Quay and the Jenkins user, one entry each. The backend stores them, passwords and tokens encrypted. Test connection works for Git (GitHub, GitLab, Bitbucket), JFrog in the cloud (`*.jfrog.io`), Docker registries (Docker Hub, GitHub, GitLab, Quay) and quay.io; own servers can only be saved. A green tick means saved, not tested. Configure Jenkins sets up an installed Jenkins on a chosen server: user, plugins, logins, variables and a first job, after a question that shows a new password once. It can be repeated; existing users, jobs and plugins stay. Update password gives the Jenkins user on a chosen server a new password, tests it and signs out whoever used the old one. For admins and sub-admins, and accounts without a role |
+| Docker: Build from Git and Images; Kubernetes, Deployments, SSH Keys, Settings | Not started | Menu items only |
 
-The sidebar and the mobile drawer share one menu, `DashboardMenu`. Items marked "Soon" are not built and show a notice when tapped: when a feature is built, remove its tag and check its description. On mobile, the Servers, Activity, Files, Logs and Services cards and the Servers and Terminal items in the bottom navigation also work; the other cards have no tap handlers.
+The sidebar and the mobile drawer share one menu, `DashboardMenu`. Items marked "Soon" are not built and show a notice when tapped: when a feature is built, remove its tag and check its description. On mobile, the Servers, Docker, Activity, Files, Logs and Services cards and the Servers and Terminal items in the bottom navigation also work; the other cards have no tap handlers.
 
 ## Roadmap
 
@@ -130,7 +132,8 @@ Requested by the user: file manager, full server activity view, SSH connectivity
 3. **File Manager.** Built. Still needed: permissions, search, and changing files that need `sudo`.
 4. **Server activity.** Built: CPU, memory, disk, network, uptime, processes, services and logs. Still needed: live values on the dashboard.
 5. **Full terminal.** Built: interactive shell and tabs.
-6. **Later.** Docker, Kubernetes, deployments, users and roles.
+6. **Docker.** Containers and Simple Deploy are built. Agreed with the owner as next: Build from Git, which gets the code with the saved Git login, uses its Dockerfile or suggests one that can be edited, checks it, builds the image, pushes it to Quay and opens Simple Deploy filled in.
+7. **Later.** Images, Kubernetes, deployments.
 
 **Planned by the owner (2026-12-30): companies, roles, trials and a web panel.** Built: registration, trial, approval of companies and a first web admin panel (`http://localhost:8080/admin`, in the backend project).
 
@@ -155,10 +158,19 @@ Requested by the user: file manager, full server activity view, SSH connectivity
 - Wanted by the owner: the payment page opens in the browser and leads back to the desktop app; payment is offered after registration and when a trial ends; a place in the app to see and pay the subscription at any time. Demo only for now, without real money.
 - Built as suggested, not confirmed by the owner: "Pay now" or later after registration; paying approves a company; only its admin pays; 3 extra days for paid companies; plan Solo at ₹1 for single users; test keys only.
 
-**Asked for by the owner (2026-12-31): Jenkins and saved credentials.** Users install and configure Jenkins on their server from the app. They enter the logins of Git, JFrog, Docker registry and Quay and the desired Jenkins user once; the app uses them to configure Jenkins, and later to update them everywhere. Saving, and testing Git, are built.
+**Asked for by the owner (2026-12-31): Jenkins and saved credentials.** Users install and configure Jenkins on their server from the app. They enter the logins of Git, JFrog, Docker registry and Quay and the desired Jenkins user once; the app uses them to configure Jenkins, and later to update them everywhere. Saving, testing and configuring one server at a time are built.
 
-- Suggested, not confirmed: install Jenkins with the Package Installer; store secrets encrypted in the backend, never show them again, only replace them; only admins and sub-admins change them; keep a record of their use; several entries per tool; a first job from a template.
+- Installing Jenkins with the Package Installer is built (2026-12-31).
+- Suggested, not confirmed: store secrets encrypted in the backend, never show them again, only replace them (the app fetches them only for Configure Jenkins); only admins and sub-admins change them; keep a record of their use; several entries per tool; a first job from a template.
 - Before customers enter real tokens from other devices: HTTPS. Jenkins keeps its own copy of each secret, which its admins can get at.
+
+**Noted at the owner's request (2026-12-31), not started: Domain & HTTPS for containers.** Nginx on the server connects a name, such as `shop.company.com`, to the port of a container, so one server and one public IP can serve several apps without port numbers.
+
+- Suggested: the user chooses a container, enters the name and presses a button. The app writes the rule in `/etc/nginx/conf.d/`, passes on the name and address of the visitor, checks it with `nginx -t` and reloads. Then it gets a free certificate from Let's Encrypt and renews it.
+- On Red Hat, SELinux must allow it once: `setsebool -P httpd_can_network_connect 1`.
+- The user does this themself: the domain, a DNS record of type A to the server's public IP (at AWS an Elastic IP, as the normal one can change), and ports 80 and 443 in the security group.
+- Company standard: only 80 and 443 open to everyone; containers and databases reachable only from the server, so "Other computers can reach the port" stays off; Jenkins and SSH only from known addresses; fixed versions instead of `latest`.
+- Suggested order: after Build from Git. Whether the owner has a domain for testing is not known.
 
 **Decided by the owner (2026-12-30):** the account `admin` in the app is the ultimate user: it keeps every option, and no approval or role rule applies to it. Everything for organisations goes in the Flutter app; they get no access to the web panel, which may be considered later.
 
@@ -239,11 +251,38 @@ Requested by the user: file manager, full server activity view, SSH connectivity
 - One job per server at a time. Its log is in `/run/aqvion-installer`, readable only by root, until the next job or restart. A job can't be cancelled.
 - The user's own script runs as root and is limited to 64 KB.
 - Swap that was added stays after uninstalling.
+- Jenkins is the long-term support version from pkg.jenkins.io, always on port 8080 and over plain HTTP. It runs on Java 21 or 25: the server's own if it suits, else Java 21 is added for it. The path is set in `/etc/systemd/system/jenkins.service.d/aqvion.conf`. If that Java is uninstalled, Jenkins stops working. Its signing key for Ubuntu and Debian ends in December 2028.
+- The first password of Jenkins is never shown or logged, only the command to read it. Git is not installed with Jenkins, but is needed to build from Git.
 - Only Docker's data, Java and Node.js can go to a chosen folder. The other programs need the system's own folders. Java then comes from Amazon Corretto and Node.js 24 from nodejs.org, checked against their published checksums; the system does not update them. One such folder per program.
 - A folder must be new or empty. On the main disk it is created in `/opt`. Disks that AWS empties when the server stops are not offered.
 - `/etc/aqvion-installer` on the server remembers the folders. Docker's folder stays after uninstalling and is used again.
 - The Java path is set in `/etc/profile.d/aqvion-java.sh`, for new sign-ins only; services don't read it. It follows the Java that was installed last.
 - "Free up space" cleans package downloads, logs above 100 MB, crash reports and Docker's build cache, only what the user ticks. Large folders are shown but never cleaned.
+
+- `htop` is not offered, as Red Hat has it only in an extra package source. Uninstalling Python removes only pip and venv, as the system needs Python itself.
+
+**Docker limits**
+- Seen on a real server: checking the port, signing in to Quay and a deployment, of an image from the owner's Quay (2026-12-31). Not seen there: the lists with containers, controlling and Update. Podman's containers are not shown.
+- Deploying needs root or `sudo` without a password. Everything else also works for a user in the server's group `docker`.
+- One deployment per server at a time. Its script, with the registry login, is in `/run/aqvion-docker`, readable only by root, until it ends.
+- The settings of a container are kept in `/etc/aqvion-docker/<name>.env`, readable only by root, and in the container itself, where Docker users can read them. They can't be seen or changed in the app; to change them, remove the container and deploy it again.
+- One port and one folder per container. No networks between containers and no Docker Compose. A kept folder is the volume `<name>-data`, which stays when the container is removed.
+- Update is offered only for containers started by the app, as it doesn't know the options of others. It stops the container for a moment. Changes to data made by a failed new version, such as in a database, are not undone.
+- A program that doesn't answer like a website is only checked for about 40 seconds of running.
+- Published ports go past the server's own firewall, as Docker does it. The port must also be open in the cloud, such as in the AWS security group. Addresses are plain HTTP.
+- Old images are not removed.
+- Saved logins are for admins and sub-admins, so other users can deploy only public images.
+
+**Configure Jenkins limits**
+- Seen on a real server: plugins, the Git login and the first job fetching the code. Not seen there: the logins of JFrog, Docker registry and Quay used in a job, and Update password. The script is in `installer/data/jenkins_setup_script.dart`.
+- The tokens go from the backend through the app to the server, there in the job's script, readable only by root until the next job or restart. Jenkins keeps its own copy, which its admins can use. Removing a connection in the app doesn't remove it from Jenkins.
+- Jenkins restarts twice, which stops running builds. Its page and sign-in use plain HTTP.
+- Jenkins must be new enough for the current plugins; otherwise the setup stops before changing anything.
+- The first job only fetches the code and lists the files. Building images needs Docker on the server and the right for the user `jenkins` to use it, which the setup doesn't give.
+- Jenkins stores passwords so that nobody can read them, so the app can replace one but not show it. A password created by the app is shown once and not stored.
+- Update password restarts Jenkins once and changes one server. An own password that is stored in the backend changes first, and stays changed if the server then fails; repeat it in that case. Access tokens made inside Jenkins stay valid.
+- Configure Jenkins with a password created by the app: a Jenkins user who is already there keeps the earlier one.
+- An installation or other job on the same server must end first.
 
 **Dashboard**
 - On mobile, the Terminal card and "More" in the bottom navigation do nothing when tapped.
@@ -287,6 +326,69 @@ Usual order: architect -> backend -> frontend -> tester -> VAPT -> owner confirm
 ## Change log
 
 Newest first. App only; backend entries are in the backend's `CLAUDE.md`. Older entries name the file paths used at the time.
+
+### 2026-12-31 05:18 IST: Noted Domain & HTTPS
+- **Done:** Added the idea of names and HTTPS for containers to the Roadmap, as the owner asked. No app code changed.
+- **Files created / deleted:** none
+- **Files changed:** `CLAUDE.md`
+
+### 2026-12-31 05:13 IST: Container lists in the owner's design, and opening the port later
+- **Done:** The lists follow the picture the owner sent: two boxes with rows, coloured labels, "See why" and the last message of a container that doesn't work. The owner's first deployment worked, but the port was closed for other computers, so the browser could not open it: Update can now change this, and the message explains it. In the owner's screenshot the lists were still empty after the deployment, for a reason not known, so reading is more robust and says why if Docker refuses.
+- **Files created:** `lib/features/docker/view/container_list.dart`
+- **Files changed:** in `lib/features/docker/`: `model/container.dart`, `data/deploy_script.dart`, `data/server_docker.dart`, `view/deploy_form.dart`, `view/docker_tab.dart`; `test/features/docker/docker_test.dart`, `test/support/fake_docker.dart`, `CLAUDE.md`
+- **Files deleted:** `lib/features/docker/view/container_card.dart` (replaced)
+- **Verified:** `flutter analyze` has no issues; 188 of 188 tests pass. **Not verified:** the lists and Update on the real server; the running macOS app, which was not restarted; Android, iOS and Windows.
+
+### 2026-12-31 05:07 IST: Image addresses copied from the browser
+- **Done:** The owner's first deployment failed, as the image had the address of Quay's web page, with `/repository/` in it. The app now corrects such addresses of Quay and Docker Hub. The name and ports stay in the form after pressing Deploy, for another try.
+- **Files created / deleted:** none
+- **Files changed:** in `lib/features/docker/`: `model/container.dart`, `view/deploy_form.dart`; `test/features/docker/docker_test.dart`, `CLAUDE.md`
+- **Verified:** `flutter analyze` has no issues; 187 of 187 tests pass. The owner's screenshot shows the page working with Docker 29 on the real server, up to the download. **Not verified:** a finished deployment on a real server; the running macOS app, which was not restarted.
+
+### 2026-12-31 04:58 IST: More tools to install, and Docker with Simple Deploy
+- **Done:** As the owner asked, first twelve tools in the Package Installer, then the Docker section after the agreed design; see Feature status. The running of jobs on the server moved from the installer to `core`, as Docker uses it too.
+- **Files created:** `lib/core/ssh/server_job.dart`; in `lib/features/docker/`: `model/container.dart`, `data/deploy_script.dart`, `data/server_docker.dart`, `view_model/docker_view_model.dart` and `view_model/container_log_view_model.dart` with their generated files, and in `view/`: `docker_screen.dart`, `docker_tab.dart`, `container_card.dart`, `container_log_screen.dart`, `deploy_form.dart`, `deploy_progress.dart`; `test/features/docker/docker_test.dart`, `test/support/fake_docker.dart`
+- **Files changed:** in `lib/features/installer/`: `model/server_package.dart`, `data/install_scripts.dart`, `data/jenkins_setup_script.dart`, `data/package_installer.dart`, `view/installer_tab.dart`, `view/installer_widgets.dart`, `view/job_progress.dart`, `view_model/installer_view_model.dart`; in `lib/features/connections/`: `data/connections_repository.dart`, `view_model/connections_view_model.dart`; in `lib/features/dashboard/view/`: `dashboard_mobile.dart`, `dashboard_sidebar.dart`; in `lib/features/workspace/`: `view/workspace_bar.dart`, `view/workspace_host.dart`, `view_model/workspace_view_model.dart`; `test/features/dashboard/dashboard_menu_test.dart`, `test/features/installer/installer_test.dart`, `test/support/test_app.dart`, `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** `flutter analyze` has no issues; 187 of 187 tests pass; names of the tools in the public Rocky 9 and Ubuntu 24.04 package lists; on this Mac with stand-in commands: installing and uninstalling each tool, reading containers, and deploying and updating in ten situations, including a busy port, a crash and the return to the earlier version; pictures at computer and phone sizes. **Not verified:** real Docker and a real server; the names of the tools on Debian, Fedora and Amazon Linux; the running macOS app, which was not restarted; Android, iOS and Windows.
+
+### 2026-12-31 04:10 IST: Configure Jenkins works on a real server
+- **Done:** The owner's screenshot shows the first job on their server: it uses the saved Git login and fetches the code. The owner is happy that logins are ready in Jenkins. No app code changed.
+- **Files created / deleted:** none
+- **Files changed:** `CLAUDE.md`
+- **Verified:** by the owner's screenshot. **Not verified:** the end of that build, which is not in the picture; the other logins in a job; Update password on a real server.
+
+### 2026-12-31 04:07 IST: Update password for the Jenkins user
+- **Done:** The owner asked for it. New button on the Configure Jenkins page: a strong password is filled in, or the user types an own one of at least 8 characters. Plugins, jobs, logins and port are not touched.
+- **Files created / deleted:** none
+- **Files changed:** `lib/features/connections/view/configure_jenkins.dart`; in `lib/features/installer/`: `data/jenkins_setup_script.dart`, `model/server_package.dart`, `view/job_progress.dart`, `view_model/installer_view_model.dart`; `test/features/connections/connections_test.dart`, `test/features/installer/installer_test.dart`, `CLAUDE.md`
+- **Verified:** `flutter analyze` has no issues; 176 of 176 tests pass; on a real Jenkins 2.516.2 on this Mac, in a temporary folder: the old password is refused, the new one works, a signed-in browser is signed out, and an unknown user or a Jenkins that is not set up is refused. **Not verified:** a real server and the current Jenkins; the running macOS app, which was not restarted; Android, iOS and Windows.
+
+### 2026-12-31 03:48 IST: Configure Jenkins works
+- **Done:** As the owner asked, the button now sets up Jenkins on the chosen server; see Feature status. The app checks first that Jenkins is installed and that the user has root rights, asks, then shows live steps like the Package Installer.
+- **Files created:** in `lib/features/installer/`: `data/jenkins_setup_script.dart`, `model/jenkins_setup.dart`
+- **Files changed:** in `lib/features/connections/`: `data/connections_api.dart` and its generated file, `data/connections_repository.dart`, `view_model/connections_view_model.dart`, `view/configure_jenkins.dart`, `view/connections_screen.dart`; in `lib/features/installer/`: `data/install_scripts.dart`, `model/server_package.dart`, `view/job_progress.dart`, `view_model/installer_view_model.dart`; `test/features/connections/connections_test.dart`, `test/features/installer/installer_test.dart`, `test/support/test_app.dart`, `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** `flutter analyze` has no issues; 174 of 174 tests pass; on a real Jenkins 2.516.2 on this Mac, in a temporary folder: new user and login, no access without login, address, variables, repeating, new password, other port, and that no secrets stay in files of the setup. The plugin calls were compared with the plugins' source code. **Not verified:** the plugins, the logins in Jenkins and the first job, which had stand-ins, as the plugins need a newer Jenkins and the owner did not want a download on this Mac; a real server; the running macOS app, which was not restarted; Android, iOS and Windows.
+
+### 2026-12-31 03:26 IST: Jenkins in the Package Installer
+- **Done:** As the owner asked, Jenkins can be installed and uninstalled. The app checks port 8080 and Java, installs, starts it, waits until it answers, and shows its address and how to read the first password. Uninstalling keeps `/var/lib/jenkins`.
+- **Files created / deleted:** none
+- **Files changed:** in `lib/features/installer/`: `model/server_package.dart`, `data/install_scripts.dart`, `view/installer_widgets.dart`, `view/installer_tab.dart`, `view/job_progress.dart`; `test/features/installer/installer_test.dart`, `CLAUDE.md`
+- **Verified:** `flutter analyze` has no issues; 173 of 173 tests pass; the scripts run on this Mac with stand-in Linux commands: Red Hat, Amazon Linux and Ubuntu, with a suitable, an unsuitable and no Java, a busy port, a second run and uninstalling. The package addresses, key and service settings were checked at the Jenkins project. **Not verified:** a real installation of Jenkins; the running macOS app, which was not restarted; Android, iOS and Windows.
+
+### 2026-12-31 03:05 IST: Study notes about connections
+- **Done:** As the owner asked, notes in simple words about Git, Jenkins, registries, JFrog, tokens and robot accounts: what each is used for and how to set it up. No app code changed.
+- **Files created:** `docs/Study-Notes-Connections.md`
+- **Files changed:** `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** the Quay steps against the owner's screenshots. **Not verified:** the menu names at GitHub, Docker Hub and JFrog, which may differ slightly.
+
+### 2026-12-31 02:53 IST: Test connection for Quay, Docker registry and JFrog
+- **Done:** As the owner asked, Test connection now works in all four forms. The Quay field "Organisation" is now "Organisation or username", as the owner's Quay account is a personal one.
+- **Files created / deleted:** none
+- **Files changed:** in `lib/features/connections/`: `model/connection.dart`, `view/connection_form.dart`, `view/connections_screen.dart`; `test/features/connections/connections_test.dart`, `CLAUDE.md`
+- **Verified:** `flutter analyze` has no issues; 172 of 172 tests pass. The owner's screenshots show the earlier version in the macOS app, with a saved Git login. **Not verified:** the new version in the running app, which was not restarted; Android, iOS and Windows.
 
 ### 2026-12-31 01:35 IST: Connections are saved, and Git is tested
 - **Done:** As the owner asked, Save and Test connection now work through the backend. The result is shown in the form. A saved entry can be changed, also without entering the token again, and removed. A Git address must start with https://, as tokens don't work with SSH. Configure Jenkins is still a preview.

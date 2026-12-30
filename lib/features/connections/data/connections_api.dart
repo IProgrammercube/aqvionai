@@ -19,6 +19,10 @@ abstract class ConnectionsApi {
   Future<SavedConnection> save(@Path('kind') String kind,
       @Field() Map<String, String> details, @Field() String? secret);
 
+  /// Answers with `secret`. For setting up Jenkins only.
+  @GET('/api/v1/connections/{kind}/secret')
+  Future<Map<String, String>> secret(@Path('kind') String kind);
+
   @DELETE('/api/v1/connections/{kind}')
   Future<void> delete(@Path('kind') String kind);
 
