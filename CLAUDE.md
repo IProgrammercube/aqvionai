@@ -164,6 +164,48 @@ Requested by the user: file manager, full server activity view, SSH connectivity
 - Suggested, not confirmed: store secrets encrypted in the backend, never show them again, only replace them (the app fetches them only for Configure Jenkins); only admins and sub-admins change them; keep a record of their use; several entries per tool; a first job from a template.
 - Before customers enter real tokens from other devices: HTTPS. Jenkins keeps its own copy of each secret, which its admins can get at.
 
+**Discussed with the owner (2026-12-31), not started: Build from Git.** The design was shown and the flow explained; the owner has not approved it yet. Build it only once they say so.
+
+1. Docker, Build from Git, choose the server.
+2. Connect to Git: a saved login is used; otherwise ask for provider, address, username and token, with Test connection (owner's wish). Suggested: public repositories need no token, and saving the login is optional.
+3. Choose the branch and folder, then scan: language, port, Dockerfile, passwords in the code.
+4. A Dockerfile that is there is used unchanged. Otherwise the app suggests one that can be edited; saving it to Git is a separate button.
+5. Enter the version, then build on the server and push to Quay, with live steps. If a step fails, stop and say why; running containers are not touched.
+6. "Deploy it now" opens Simple Deploy, filled in.
+
+- Needed: Docker on the server, a saved Quay login whose robot account has Write permission, and a repository for testing.
+
+**Asked for by the owner (2027-01-01) as a note, not started: Docker Compose.** A further option in the Docker menu, next to Simple Deploy, for several containers that belong together. The user gives a YAML file, and services that depend on others, such as an app on its database, start together and can reach each other.
+
+- Simple Deploy stays as it is, for one image with its port.
+- Compose gives the services a shared network, so the app reaches the database by its service name, such as `db`, and gets name, user and password of the database as settings.
+- Suggested, not decided: paste, upload or edit the YAML, or start from a sample such as app with MySQL; check it with `docker compose config` before starting; ask for passwords separately and keep them in a file readable only by root, not in the YAML; use the saved Quay or Docker login; wait until the database is ready (`healthcheck` with `depends_on`); keep its data in a volume; don't open the database's port to other computers.
+- Suggested: show the containers of one file as a group, with start, stop, update, logs and remove for all of them. Removing keeps the data unless the user decides otherwise.
+- Needed: the Compose plugin on the server. The Package Installer adds it with Docker, ticked by default, but not on Amazon Linux, where another way must be found.
+- Design shown to the owner (2027-01-01), who asked to note it, not to build it yet. One page with these parts:
+  1. YAML file: start from a sample (App + MySQL, App + PostgreSQL, App + MySQL + Redis, WordPress), upload or paste; name of the group; Check file.
+  2. What the app found: each container with its image, the order of starting, ports open to others or only inside the group, and whether a saved registry login is used. Warn about an open database port and about files that give a container full control of the server.
+  3. Passwords and settings that the file asks for, such as `DB_PASSWORD`, typed or created by the app; then Deploy.
+  4. The group with its containers: state, port, CPU and memory; Open, Logs, Change, Restart, Stop, Remove. Deleting the data is a separate choice.
+- The first version uses ready images only; building from code belongs to Build from Git.
+- Discussed (2027-01-01): Docker Compose gets its own item in the Docker menu, separate from Simple Deploy. The container list in Simple Deploy shows the containers of both.
+- Suggested, not confirmed: mark containers with their group, warn before stopping or removing one of a group, and make changes only through the group; "Update values" for version, port and settings in simple fields, next to editing the YAML; show what will change before deploying again; keep the earlier file to go back to.
+
+**Decided by the owner (2027-01-01): Docker and Kubernetes stay separate**, in the menu and in the work. Docker comes first. Helm charts, values files and Helmfile belong to Kubernetes, which is planned later and needs access to a cluster, not only SSH.
+
+**Points still to discuss or check with the owner (2026-12-31):**
+
+- What comes first: Playbook, Docker Compose or Build from Git. Suggested afterwards: Domain & HTTPS, Images, Kubernetes.
+- To check on the real server: the container lists, opening the container in the browser after Update, and Update password for Jenkins.
+- Before customers use it: a private repository for the backend, whose code is only on the owner's Mac; HTTPS; real email and payments; a lawyer's check of the Terms.
+
+**Asked for by the owner (2026-12-31) as a note, not started: Playbook.** One button installs Docker, Java, Jenkins and Git on a server, one after the other.
+
+- All four can already be installed one at a time with the Package Installer, so a playbook can use its scripts.
+- Suggested, not decided: check disk, memory and ports for all of them before starting; the order Git, Java, Docker, Jenkins; skip what is already there; one list of live steps; if one fails, stop, say which, and continue from there at the next try; run on the server as one job, so it survives a lost connection.
+- Suggested for later: Configure Jenkins as a last step, own playbooks made from the list of programs, and several servers at once.
+- When to build it, before or after Build from Git, is not decided.
+
 **Noted at the owner's request (2026-12-31), not started: Domain & HTTPS for containers.** Nginx on the server connects a name, such as `shop.company.com`, to the port of a container, so one server and one public IP can serve several apps without port numbers.
 
 - Suggested: the user chooses a container, enters the name and presses a button. The app writes the rule in `/etc/nginx/conf.d/`, passes on the name and address of the visitor, checks it with `nginx -t` and reloads. Then it gets a free certificate from Let's Encrypt and renews it.
@@ -326,6 +368,38 @@ Usual order: architect -> backend -> frontend -> tester -> VAPT -> owner confirm
 ## Change log
 
 Newest first. App only; backend entries are in the backend's `CLAUDE.md`. Older entries name the file paths used at the time.
+
+### 2027-01-01 02:34 IST: Noted that Docker and Kubernetes stay separate
+- **Done:** Added the owner's decision, and what was discussed about the place of Docker Compose in the menu, to the Roadmap. No app code changed.
+- **Files created / deleted:** none
+- **Files changed:** `CLAUDE.md`
+
+### 2027-01-01 02:26 IST: PDF guide about Docker and Docker Compose
+- **Done:** As the owner asked, a 5-page study guide in simple words: containers, networks, volumes, Docker commands and Compose, with Shop and Billing as the example. No app code changed.
+- **Files created:** `docs/Docker-and-Compose-Guide.pdf`
+- **Files changed:** `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** the YAML examples can be read and their names match; every page viewed. **Not verified:** the commands and the Compose file with real Docker, which is not on this Mac.
+
+### 2027-01-01 02:20 IST: Noted the design of Docker Compose
+- **Done:** Showed the owner a drawing of the Docker Compose page and added its parts to the Roadmap, as they asked. No app code changed.
+- **Files created / deleted:** none
+- **Files changed:** `CLAUDE.md`
+
+### 2027-01-01 02:16 IST: Noted Docker Compose
+- **Done:** Added the owner's idea of deploying several containers together from a YAML file to the Roadmap. No app code changed.
+- **Files created / deleted:** none
+- **Files changed:** `CLAUDE.md`
+
+### 2027-01-01 02:13 IST: Noted the points discussed so far
+- **Done:** As the owner asked, added the flow of Build from Git and the points still to discuss or check to the Roadmap. No app code changed.
+- **Files created / deleted:** none
+- **Files changed:** `CLAUDE.md`
+
+### 2026-12-31 22:57 IST: Noted the Playbook
+- **Done:** Added the owner's idea of installing Docker, Java, Jenkins and Git with one button to the Roadmap. No app code changed.
+- **Files created / deleted:** none
+- **Files changed:** `CLAUDE.md`
 
 ### 2026-12-31 05:18 IST: Noted Domain & HTTPS
 - **Done:** Added the idea of names and HTTPS for containers to the Roadmap, as the owner asked. No app code changed.

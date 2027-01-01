@@ -14,7 +14,6 @@ import 'package:aqvionai/features/workspace/view_model/workspace_view_model.dart
 void main() {
   runApp(const AqvionApp());
 }
-
 /// The app with its Riverpod scope.
 class AqvionApp extends StatelessWidget {
   const AqvionApp({super.key});
