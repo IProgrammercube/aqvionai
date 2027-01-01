@@ -58,6 +58,7 @@ void main() {
     await showSettled(tester, const DashboardScreen());
     await tapAndSettle(tester, inMenu('Docker'));
     expect(inMenu('Build from Git').hitTestable(), findsOneWidget);
+    expect(inMenu('Multiple Services'), findsOneWidget);
     expect(inMenu('Images').hitTestable(), findsOneWidget);
     expect(inMenu('Soon'), findsWidgets);
   });

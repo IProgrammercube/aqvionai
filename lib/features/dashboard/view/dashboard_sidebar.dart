@@ -210,6 +210,11 @@ class _DashboardMenuState extends ConsumerState<DashboardMenu> {
                           onTap: () => _work(WorkKind.build),
                         ),
                         _SubItem(
+                          icon: Icons.account_tree_outlined,
+                          title: "Multiple Services",
+                          onTap: () => _work(WorkKind.stack),
+                        ),
+                        _SubItem(
                           icon: Icons.layers_outlined,
                           title: "Images",
                           soon: true,

@@ -22,6 +22,7 @@ import 'fake_docker.dart';
 import 'fake_files.dart';
 import 'fake_installer.dart';
 import 'fake_services.dart';
+import 'fake_stack.dart';
 
 /// In-memory stand-in for the backend, below Dio, so the real API code is tested.
 class FakeBackend implements HttpClientAdapter {
@@ -302,6 +303,7 @@ class FakeSsh implements SshService {
   final installer = FakeInstaller();
   final docker = FakeDocker();
   final build = FakeBuild();
+  final stack = FakeStack();
 
   /// How packing a folder ends. Null if the connection is lost.
   int? packExitCode = 0;
@@ -385,6 +387,7 @@ class FakeConnection implements SshConnection, SshShell {
   Future<SshResult> run(String command,
           {String input = '',
           Duration timeout = const Duration(minutes: 2)}) async =>
+      _ssh.stack.run(command, input) ??
       _ssh.build.run(command, input) ??
       _ssh.docker.run(command, input) ??
       _ssh.installer.run(command, input) ??
@@ -394,7 +397,7 @@ class FakeConnection implements SshConnection, SshShell {
 
   @override
   Future<SshProcess> start(String command) async {
-    if (_ssh.build.start(command) ?? _ssh.docker.start(command) ??
+    if (_ssh.stack.start(command) ?? _ssh.build.start(command) ?? _ssh.docker.start(command) ??
             _ssh.installer.start(command) ?? _ssh.services.start(command)
         case final log?) {
       return log;

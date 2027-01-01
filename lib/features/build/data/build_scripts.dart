@@ -12,7 +12,7 @@ typedef GitLogin = ({String username, String secret});
 
 /// All scripts are given to the server as input, never as part of a command,
 /// as other users of the server could read a token there.
-String _start(CodeSource source, GitLogin? login) => '''
+String startWithCode(CodeSource source, GitLogin? login) => '''
 set -e -o pipefail
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
 umask 077
@@ -57,7 +57,7 @@ get_code() {
 ''';
 
 /// Lets a script be given as input without its commands reading the rest of it.
-String _whole(String script) => 'main() {\n$script\n}\nmain < /dev/null\n';
+String wholeScript(String script) => 'main() {\n$script\n}\nmain < /dev/null\n';
 
 /// Says what a script did.
 const commitMarker = '@@commit ';
@@ -72,10 +72,18 @@ const _keys = r'AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----'
 const _settings = r'''(password|passwd|secret|token|api_?key)[a-z0-9_.-]*'''
     r'''[[:space:]]*[:=][[:space:]]*["']?[^][:space:]"'$<{#(][^[:space:]"']{3}''';
 
+/// Tells where a password or key seems to be in the current folder.
+final searchForSecrets = '''
+{
+  git grep -nIE -e ${shellQuote(_keys)} || true
+  git grep -nIiE -e ${shellQuote(_settings)} -- '*.properties' '*.yml' '*.yaml' '*.env' '.env*' '*/.env*' '*.conf' '*.ini' '*.toml' || true
+} | cut -d: -f1,2 | sort -u | head -n 10 | sed 's/^/$secretMarker/'
+''';
+
 /// Reads the names of the files, the contents of those that tell what it is,
 /// and where a password seems to be. The password itself stays on the server.
-String checkCodeScript(CodeSource source, GitLogin? login) => _whole('''
-${_start(source, login)}
+String checkCodeScript(CodeSource source, GitLogin? login) => wholeScript('''
+${startWithCode(source, login)}
 get_code ${shellQuote(source.branch)}
 cd "\$work/code"
 echo "$commitMarker\$(git rev-parse HEAD)"
@@ -88,40 +96,38 @@ for file in ${filesToRead.join(' ')} *.csproj; do
     echo "$contentMarker\$file|\$(head -c 200000 "\$file" | base64 | tr -d '\\n')"
   fi
 done
-{
-  git grep -nIE -e ${shellQuote(_keys)} || true
-  git grep -nIiE -e ${shellQuote(_settings)} -- '*.properties' '*.yml' '*.yaml' '*.env' '.env*' '*/.env*' '*.conf' '*.ini' '*.toml' || true
-} | cut -d: -f1,2 | sort -u | head -n 10 | sed 's/^/$secretMarker/'
-''');
+$searchForSecrets''');
 
-/// Adds [dockerfile] to the repository, if the branch is still at [commit].
-String saveDockerfileScript(CodeSource source, String branch, String commit,
-        String dockerfile, GitLogin login) =>
-    _whole('''
-${_start(source, login)}
+/// Adds the file [name] to the repository, if the branch is still at [commit].
+/// One that is there is only changed if [replaces].
+String saveFileScript(CodeSource source, String branch, String commit,
+        String name, String text, GitLogin login, {bool replaces = false}) =>
+    wholeScript('''
+${startWithCode(source, login)}
 branch=${shellQuote(branch)}
 get_code "\$branch"
 cd "\$work/code"
 [ "\$(git rev-parse HEAD)" = ${shellQuote(commit)} ] || stop "The code has changed since it was checked. Check it again."
 cd "./\$folder"
-[ ! -e Dockerfile ] || stop "There is already a Dockerfile."
-printf '%s' '${_encode(dockerfile)}' | base64 -d > Dockerfile
-chmod 644 Dockerfile
-git add -f -- Dockerfile
-git -c user.name=${shellQuote(login.username)} -c user.email=${shellQuote('${login.username}@users.noreply.${hostOf(source.address)}')} commit -q -m "Add Dockerfile"
+${replaces ? '[ ! -L $name ]' : '[ ! -e $name ]'} || stop "There is already a $name."
+printf '%s' '${encodeText(text)}' | base64 -d > $name
+chmod 644 $name
+git add -f -- $name
+if git diff --cached --quiet; then stop "The same $name is already in the repository."; fi
+git -c user.name=${shellQuote(login.username)} -c user.email=${shellQuote('${login.username}@users.noreply.${hostOf(source.address)}')} commit -q -m "${replaces ? 'Update' : 'Add'} $name"
 if ! timeout 120 git push -q origin "HEAD:refs/heads/\$branch" 2> "\$work/said"; then
   plain < "\$work/said"
   if grep -Eqi 'protected|hook declined|rule violation' "\$work/said"; then stop "The branch \$branch is protected, so nobody can write to it directly."; fi
   words=\$(sed -n 's/^remote: *//p; s/^fatal: *//p' "\$work/said" | grep -v '^\$' | head -n 1 | cut -c1-200) || true
   words="\${words:+ \$host says: \$words}"
-  if grep -Eqi 'denied|403|not granted|not allowed' "\$work/said"; then stop "This token may not write to the repository, so the Dockerfile was not saved.\$words Give the token the right to write (at GitHub: Contents, Read and write, for this repository). You can still press Continue: this build uses the Dockerfile anyway."; fi
-  if grep -Eqi 'authentication|invalid (username|credentials)|could not read (username|password)|401' "\$work/said"; then stop "\$host does not accept this login, so the Dockerfile was not saved. The token may be wrong, expired or deleted.\$words Save a new one under Jenkins & Connections. You can still press Continue: this build uses the Dockerfile anyway."; fi
-  stop "\$host did not take the Dockerfile.\$words"
+  if grep -Eqi 'denied|403|not granted|not allowed' "\$work/said"; then stop "This token may not write to the repository, so the $name was not saved.\$words Give the token the right to write (at GitHub: Contents, Read and write, for this repository). You can still go on: the build uses it anyway."; fi
+  if grep -Eqi 'authentication|invalid (username|credentials)|could not read (username|password)|401' "\$work/said"; then stop "\$host does not accept this login, so the $name was not saved. The token may be wrong, expired or deleted.\$words Save a new one under Jenkins & Connections. You can still go on: the build uses it anyway."; fi
+  stop "\$host did not take the $name.\$words"
 fi
 echo "$commitMarker\$(git rev-parse HEAD)"
 ''');
 
-String _encode(String text) => base64.encode(utf8.encode(text));
+String encodeText(String text) => base64.encode(utf8.encode(text));
 
 /// Title of the result that tells the port on which the program answered.
 const portResult = 'port';
@@ -210,7 +216,7 @@ List<JobCommand> buildCommands(BuildOrder order, String username) {
   return (
     steps: buildSteps(order),
     text: '''
-${_start(order.source, gitLogin)}
+${startWithCode(order.source, gitLogin)}
 ${tellCommands(buildCommands(order, login.username))}${portFunctions}image=${shellQuote(image)}
 test=aqvion-build-test
 built=
@@ -258,7 +264,7 @@ cd "./\$folder"
 chmod -R u=rwX,go=rX .
 ${order.dockerfile == null ? 'file=Dockerfile' : '''
 file="\$work/Dockerfile"
-printf '%s' '${_encode(order.dockerfile!)}' | base64 -d > "\$file"
+printf '%s' '${encodeText(order.dockerfile!)}' | base64 -d > "\$file"
 if [ ! -e .dockerignore ]; then
   printf '%s\\n' .git .env node_modules > .dockerignore
   chmod 644 .dockerignore

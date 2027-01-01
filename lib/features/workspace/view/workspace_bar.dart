@@ -20,6 +20,7 @@ class WorkspaceBar extends ConsumerWidget {
     WorkKind.installer: (Icons.inventory_2_rounded, 'Installer'),
     WorkKind.docker: (Icons.directions_boat_filled, 'Docker'),
     WorkKind.build: (Icons.build_rounded, 'Build'),
+    WorkKind.stack: (Icons.account_tree_rounded, 'Multiple'),
   };
 
   @override

@@ -61,7 +61,7 @@ lib/
     access/                 requests of users for access to servers, bell and approval
     connections/            Git, JFrog, registries and Jenkins user for configuring Jenkins
     docker/                 containers of a server and Simple Deploy
-    build/                  Build from Git: checks code, builds, tests and pushes an image
+    build/                  Build from Git: checks code, builds, tests and pushes an image. Multiple Services (files `stack_*`): the same for several services that run together
     billing/                plan and payment: Plan & Billing, reminder on the dashboard
     team/                   users and roles of an organisation
     profile/                profile of the signed-in user, with subscription and payment history
@@ -121,6 +121,7 @@ Flow: Splash -> Login -> Dashboard -> Terminal / File Manager / Server Activity 
 | My Profile | Built, awaiting owner confirmation | Opens from the name in the dashboard header or the menu: banner with name and role, plan, time left, servers in use, account details, what the role allows, subscription with a button to pay or renew, and payment history. Only whoever pays sees the payments. Nothing can be edited |
 | Jenkins & Connections | Configure Jenkins with Git confirmed by the owner on a real server (2026-12-31); the rest built, awaiting owner confirmation | Several named logins each for Git, JFrog, Docker registry and Quay, and one Jenkins user. The backend stores them, passwords and tokens encrypted. Test connection works for Git (GitHub, GitLab, Bitbucket), JFrog in the cloud (`*.jfrog.io`), Docker registries (Docker Hub, GitHub, GitLab, Quay) and quay.io; own servers can only be saved. A green tick means saved, not tested. Configure Jenkins sets up an installed Jenkins on a chosen server: user, plugins, the ticked logins, variables and a first job, after a question that shows a new password once. It can be repeated; existing users, jobs and plugins stay. Update password gives the Jenkins user on a chosen server a new password, tests it and signs out whoever used the old one. For admins and sub-admins, and accounts without a role |
 | Docker: Build from Git | Done | Owner confirmed (2027-01-02): "Testing is Worked Properly". Choose a server, then four pages in tabs. Code: Git login by username, another one, or none for public repositories; address, branch (empty for the main one), folder. Check: kind of program, port, passwords in the code, and the Dockerfile; if there is none, the app suggests one for Java, Node.js, Python, Go, .NET or ready web files, which can be edited and saved to Git after a question. Image: registry login, image, version, port, test before pushing. Build: live steps on the server, which go on without a connection. Then Deploy it now opens Simple Deploy filled in, or Update if the image already runs there. New, awaiting owner confirmation: "Deploy it after pushing" on the page Image, off by default, with the server port; "Skip deploying" while it builds. Also new: the page Check shows the project's folders and files, with Refresh, which gets the newest ones from Git and marks what was added. While it builds or deploys, the commands of each step are shown next to it, each with a short explanation, for reading only; the page Image shows them before the start. The result of the test is shown with its output. If deploying was not ticked, the app asks once more after the test, with Yes, deploy and Not now. It looks first at what already runs: then it asks only whether to update that, without a port, and says so once the version is deployed |
+| Docker: Multiple Services | Built, awaiting owner confirmation | For a project with 2 to 8 services. Choose a server, then five pages in tabs. Services: project name, how many, name and optional folder of each (empty: found by the name), Git login, address, branch. Check: what was found in each, possible passwords, Dockerfile, or a suggested one that can be edited. Images: one registry login, and an own repository and version for each service; one can also be taken from the registry without building. Run: database (MySQL, MariaDB, PostgreSQL or none) filled in from the code, Redis if needed, ports and settings of each, and the Compose file, which the app writes, for reading; it can be added at GitHub in the browser, or saved to Git. Build: builds all, tests them together, pushes, deploys, with steps and commands. Then it shows the server, the folder and an address for each with Open. Without any server port it asks before starting, and "Enter server ports" adds them later without building again. Without "Deploy them after pushing", it asks afterwards. Groups on the server are listed with Start, Stop and Remove; deleting the data is a separate choice |
 | Docker: Images; Kubernetes, Deployments, SSH Keys, Settings | Not started | Menu items only |
 
 The sidebar and the mobile drawer share one menu, `DashboardMenu`. Items marked "Soon" are not built and show a notice when tapped: when a feature is built, remove its tag and check its description. On mobile, the Servers, Docker, Activity, Files, Logs and Services cards and the Servers and Terminal items in the bottom navigation also work; the other cards have no tap handlers.
@@ -134,7 +135,7 @@ Requested by the user: file manager, full server activity view, SSH connectivity
 3. **File Manager.** Built. Still needed: permissions, search, and changing files that need `sudo`.
 4. **Server activity.** Built: CPU, memory, disk, network, uptime, processes, services and logs. Still needed: live values on the dashboard.
 5. **Full terminal.** Built: interactive shell and tabs.
-6. **Docker.** Containers, Simple Deploy and Build from Git are built. Build from Git gets the code with the saved Git login, uses its Dockerfile or suggests one that can be edited, checks it, builds the image, pushes it to Quay and opens Simple Deploy filled in.
+6. **Docker.** Containers, Simple Deploy, Build from Git and Multiple Services are built. Build from Git gets the code with the saved Git login, uses its Dockerfile or suggests one that can be edited, checks it, builds the image, pushes it to Quay and opens Simple Deploy filled in.
 7. **Later.** Images, Kubernetes, deployments.
 
 **Planned by the owner (2026-12-30): companies, roles, trials and a web panel.** Built: registration, trial, approval of companies and a first web admin panel (`http://localhost:8080/admin`, in the backend project).
@@ -177,13 +178,14 @@ Requested by the user: file manager, full server activity view, SSH connectivity
 
 - Needed: Docker on the server, a saved Quay login whose robot account has Write permission, and a repository for testing.
 - For testing: `/Users/roshansinha/Desktop/test-project`, a Java 21 Spring Boot program (Maven, port 8080) with login, registration and Hello World pages, without a Dockerfile on purpose. The owner pushes it to GitHub and then gives the address.
+- Its branch `userservice` (2027-01-02, pushed by the owner) is for trying Multiple Services: `login-service/` and `registration-service/`, each with its own page and Dockerfile, and a shared MySQL database `users`. Suggested server ports: 8087 and 8086, as 8085 is used by the owner's first container. It has no Compose file on purpose, as the app writes it.
 
 **Asked for by the owner (2027-01-02), partly built: learning in Build from Git.** Built on the same day: commands with explanations during building and deploying. Not built: the picture of the way, what to do if a step fails, copy buttons and turning it off. A better page on which users also learn the commands for build, test, push and pull.
 
 - Shown: a picture of the way from GitHub over the server and Quay to the running program; for each step what happens, the command with the user's own names and a copy button, its words explained, and what to do if it fails. "Show explanations" turns it off.
 - Never show a token in a command.
 
-**Asked for by the owner (2027-01-01) as a note, not started: Docker Compose.** A further option in the Docker menu, next to Simple Deploy, for several containers that belong together. The user gives a YAML file, and services that depend on others, such as an app on its database, start together and can reach each other.
+**Asked for by the owner (2027-01-01) as a note, partly built: Docker Compose.** On 2027-01-02 the owner decided that users don't give a YAML file: the app asks how many services there are, their names and a repository for each, and writes the file itself. That is Multiple Services. Giving an own YAML file, samples and ready images only are not built. The original note: a further option in the Docker menu, next to Simple Deploy, for several containers that belong together. The user gives a YAML file, and services that depend on others, such as an app on its database, start together and can reach each other.
 
 - Simple Deploy stays as it is, for one image with its port.
 - Compose gives the services a shared network, so the app reaches the database by its service name, such as `db`, and gets name, user and password of the database as settings.
@@ -201,6 +203,13 @@ Requested by the user: file manager, full server activity view, SSH connectivity
 
 **Decided by the owner (2027-01-01): Docker and Kubernetes stay separate**, in the menu and in the work. Docker comes first. Helm charts, values files and Helmfile belong to Kubernetes, which is planned later and needs access to a cluster, not only SSH.
 
+**Wanted by the owner as next (2027-01-02), not started: Kubernetes.** For users who have images in a registry and Helm charts. The owner asked for options and a UI first and was shown a drawing.
+
+- Suggested, not decided: the app works through `kubectl` and `helm` on a server it reaches over SSH, so nothing new is needed in the app. The cluster is either installed there by the app (k3s, a small Kubernetes for one server) or already exists, such as EKS.
+- Suggested menu: Overview (apps, pods, problems in plain words, logs, copies, going back), Deploy App (image to running app, the app writes the files), Helm Charts (own chart from Git, a public one, or one made by the app; values in fields and as a file; check before deploying), Cluster (install or connect, namespaces).
+- Suggested order: cluster and overview, then Deploy App with Helm, then own charts from Git.
+- To check first: whether the owner's server has enough CPU and memory next to its containers.
+
 **Decided by the owner (2027-01-02):** for security, the Dockerfile is added by hand at GitHub, with a pull request. So a Git token needs only the right to read. "Save it to Git" stays as a second way; whether to remove it is not decided.
 
 **For later, named "git" by the owner (2027-01-02):** saving the Dockerfile from Build from Git to their GitHub project `test-project` fails with "This login may read the repository, but not write to it". Worked on the same day: the app now shows GitHub's own reason, and "Copy and add at GitHub" saves the file without a token. The owner's screenshot shows the Dockerfile in the repository (2027-01-02); which way they added it is not known.
@@ -211,7 +220,7 @@ Requested by the user: file manager, full server activity view, SSH connectivity
 
 **Points still to discuss or check with the owner (2026-12-31):**
 
-- What comes next: Playbook or Docker Compose. Suggested afterwards: Domain & HTTPS, Images, Kubernetes.
+- What comes next: Kubernetes, as the owner said on 2027-01-02. Playbook is still open. Suggested afterwards: Domain & HTTPS, Images, Kubernetes.
 - To check on the real server: the container lists, opening the container in the browser after Update, and Update password for Jenkins.
 - Before customers use it: a private repository for the backend, whose code is only on the owner's Mac; HTTPS; real email and payments; a lawyer's check of the Terms.
 
@@ -327,7 +336,7 @@ Requested by the user: file manager, full server activity view, SSH connectivity
 - Deploying needs root or `sudo` without a password. Everything else also works for a user in the server's group `docker`.
 - One deployment per server at a time. Its script, with the registry login, is in `/run/aqvion-docker`, readable only by root, until it ends.
 - The settings of a container are kept in `/etc/aqvion-docker/<name>.env`, readable only by root, and in the container itself, where Docker users can read them. They can't be seen or changed in the app; to change them, remove the container and deploy it again.
-- One port and one folder per container. No networks between containers and no Docker Compose. A kept folder is the volume `<name>-data`, which stays when the container is removed.
+- One port and one folder per container. No networks between containers; for that there is Multiple Services. A kept folder is the volume `<name>-data`, which stays when the container is removed.
 - Update is offered only for containers started by the app, as it doesn't know the options of others. It stops the container for a moment. Changes to data made by a failed new version, such as in a database, are not undone.
 - A program that doesn't answer like a website is only checked for about 40 seconds of running.
 - Published ports go past the server's own firewall, as Docker does it. The port must also be open in the cloud, such as in the AWS security group. Addresses are plain HTTP.
@@ -352,6 +361,18 @@ Requested by the user: file manager, full server activity view, SSH connectivity
 - "Deploy it after pushing" is done by the app, so the app must stay open and connected until the push has ended; otherwise the image is only pushed. It starts a new container without settings or a kept folder. If the image already runs there, the app asks before updating it.
 - One build per server at a time, in `/run/aqvion-build`. It can't be cancelled and ends after an hour. Docker's build cache stays; "Free up space" cleans it.
 - Saving the Dockerfile writes straight to the branch, so it fails for protected branches. For github.com the user can also add it in the browser; Refresh on the page Check then finds it. A public repository can be read with any token, so a wrong one shows only when saving.
+
+**Multiple Services limits**
+- Seen on the owner's server in screenshots (2027-01-02): finding both services of the test project, the written Compose file, and a whole run: both built, tested together, pushed to Quay and started with MySQL, both answering with HTTP 200. Not seen there: opening them in the browser, as no server port was entered; updating, stopping, removing, and a failure. The Compose file is written in `build/data/compose_file.dart`, the script in `build/data/stack_scripts.dart`.
+- Needs the Docker Compose plugin. The Package Installer adds it with Docker, not on Amazon Linux. If it is missing, the page shows the command.
+- All services come from one Git repository and go to one registry with one login. Each needs its own repository there; a missing one shows only when pushing. Trying again skips what was pushed already.
+- Finding the folder, database, Redis and the names of settings is simple guessing from common files; everything can be changed on the page Run. Settings for the address of another service are filled in by name, such as `LOGIN_PORT`.
+- The test uses an empty database and no ports of the server. Services that need more must be tested otherwise.
+- A group is kept in `/etc/aqvion-docker/stacks/<name>`, readable only by root, with the passwords in files next to the Compose file. The database password is not shown in the app, and stays when updating.
+- If an update fails, the earlier versions come back; changes made to the database don't.
+- One port per service, no kept folders except that of the database, no backup of it. Logs are in Docker, where its containers are also listed one by one; stopping one there stops only that one.
+- The Compose file in Git is a copy for people, called `docker-compose.yml` in the main folder. The app doesn't read it. It changes the branch, so after merging it the code must be checked again before building; "Save it to Git" takes care of that by itself.
+- One job per server at a time, in `/run/aqvion-stack`. It can't be cancelled.
 
 **Configure Jenkins limits**
 - Seen on a real server: plugins, the Git login and the first job fetching the code. Not seen there: the logins of JFrog, Docker registry and Quay used in a job, and Update password. The script is in `installer/data/jenkins_setup_script.dart`.
@@ -407,6 +428,43 @@ Usual order: architect -> backend -> frontend -> tester -> VAPT -> owner confirm
 ## Change log
 
 Newest first. App only; backend entries are in the backend's `CLAUDE.md`. Older entries name the file paths used at the time.
+
+### 2027-01-02 03:43 IST: Noted Kubernetes as next
+- **Done:** Showed the owner a drawing of the Kubernetes pages and added the options to the Roadmap. No app code changed.
+- **Files created / deleted:** none
+- **Files changed:** `CLAUDE.md`
+
+### 2027-01-02 03:32 IST: Multiple Services runs on the real server, and shows where
+- **Done:** The owner's screenshot shows both services built, tested, pushed and running with MySQL on their server. As they asked, Back and Build are now at the bottom of the page Run, and after deploying the page shows where each service is, with Open, also in the list of groups. In their run no address appeared because no server port was entered, so the app now asks about that first and offers to add ports afterwards.
+- **Files created / deleted:** none
+- **Files changed:** in `lib/features/build/`: `data/server_stack.dart`, `model/stack.dart`, `view/stack_groups.dart`, `view/stack_tab.dart`, `view_model/stack_view_model.dart`; `test/features/build/stack_test.dart`, `CLAUDE.md`
+- **Verified:** `flutter analyze` has no issues; 239 of 239 tests pass; pictures of both pages. **Not verified:** the new version on the real server; the running macOS app, which was not restarted; Android, iOS and Windows.
+
+### 2027-01-02 03:19 IST: Buttons no longer fail without a word in Multiple Services
+- **Done:** The owner pressed "Copy and add at GitHub" and nothing seemed to happen. The likely reason, not confirmed: a wrong field, or a browser that did not open, was reported far above the button. The page now jumps to the first wrong field, and shows other problems next to the button, with GitHub's address to open by hand.
+- **Files created / deleted:** none
+- **Files changed:** `lib/features/build/view/stack_tab.dart`, `test/features/build/stack_test.dart`, `CLAUDE.md`
+- **Verified:** `flutter analyze` has no issues; 238 of 238 tests pass. **Not verified:** the owner's case itself; the running macOS app, which was not restarted; Android, iOS and Windows.
+
+### 2027-01-02 03:10 IST: Compose file to GitHub
+- **Done:** As the owner asked, the page Run of Multiple Services has the same two buttons as the Dockerfile: "Copy and add at GitHub" and "Save it to Git". A file that is there can be changed, after a question. The copy says which files it needs next to it and holds no passwords.
+- **Files created / deleted:** none
+- **Files changed:** in `lib/features/build/`: `data/build_scripts.dart`, `data/server_build.dart`, `data/compose_file.dart`, `data/stack_scripts.dart`, `data/server_stack.dart`, `model/build.dart`, `model/stack.dart`, `view/build_tab.dart`, `view/stack_tab.dart`, `view_model/stack_view_model.dart`; `test/features/build/build_screen_test.dart`, `test/features/build/stack_test.dart`, `test/support/fake_stack.dart`, `CLAUDE.md`
+- **Verified:** `flutter analyze` has no issues; 238 of 238 tests pass; pictures at computer and phone sizes; the new Git commands by themselves on this Mac. **Not verified:** the whole script for saving, a real token and GitHub's page; the running macOS app, which was not restarted; Android, iOS and Windows.
+
+### 2027-01-02 02:59 IST: Multiple Services
+- **Done:** As the owner asked, a new item in the Docker menu for projects with several services; see Feature status. The app asks for their number, names and repositories and writes the Compose file itself. Build from Git and the new pages share the code for logins.
+- **Files created:** in `lib/features/build/`: `model/stack.dart`, `data/stack_analysis.dart`, `data/compose_file.dart`, `data/stack_scripts.dart`, `data/server_stack.dart`, `view_model/build_logins.dart`, `view_model/stack_view_model.dart` with its generated file, `view/git_login_fields.dart`, `view/stack_groups.dart`, `view/stack_screen.dart`, `view/stack_tab.dart`; `test/features/build/stack_test.dart`, `test/support/fake_stack.dart`
+- **Files changed:** in `lib/features/build/`: `data/build_scripts.dart`, `data/server_build.dart`, `view/build_tab.dart`, `view_model/build_view_model.dart`; `lib/features/dashboard/view/dashboard_sidebar.dart`; in `lib/features/workspace/`: `view/workspace_bar.dart`, `view/workspace_host.dart`, `view_model/workspace_view_model.dart`; `test/features/dashboard/dashboard_menu_test.dart`, `test/support/test_app.dart`, `CLAUDE.md`; in `/Users/roshansinha/Desktop/test-project/`: `README.md` and comments in the two `application.properties`
+- **Files deleted:** there `.env.example`; the owner had removed `docker-compose.yml`
+- **Verified:** `flutter analyze` has no issues; 236 of 236 tests pass; pictures at computer and phone sizes; the scripts on this Mac with a stand-in for Docker: finding the services in the test project, building, testing, pushing, deploying, updating, a failed build, test, push and login, going back to the earlier version, and stopping and removing. **Not verified:** real Docker, Quay and a real server; the script when no service answers in the test, and after its last small change, which tells the app what was pushed; the running macOS app, which was not restarted; Android, iOS and Windows.
+
+### 2027-01-02 02:40 IST: Test project with two services
+- **Done:** As the owner asked, split the test project into a login and a registration service with a shared MySQL, in its branch `userservice`; see Roadmap, Build from Git. Not committed or pushed. No app code changed.
+- **Files created:** in `/Users/roshansinha/Desktop/test-project/`: `docker-compose.yml`, `.env.example`, and the folders `login-service/` and `registration-service/` with `Dockerfile`, `.dockerignore`, `pom.xml` and `src/`
+- **Files changed:** there `pom.xml`, `README.md`; here `CLAUDE.md`
+- **Files deleted:** there the old `src/`, whose files moved into the two folders
+- **Verified:** both build alone and their tests pass; with a temporary MySQL 8.0 on this Mac: registering, a second time with the same address, wrong and right login, Hello World, and that users stay after a restart. **Not verified:** the Dockerfiles, the Compose file and MySQL 8.4 with real Docker; the pages in a browser.
 
 ### 2027-01-02 02:04 IST: Asks about deploying only once
 - **Done:** The owner asked why the app offers to deploy what is already deployed, and asks twice. Build from Git now reads the containers after the test, after the push and when the user returns to it. If an earlier version is there, it asks once whether to update it, and the Docker screen doesn't ask again. Once the version is deployed, it says so with a button to Docker.

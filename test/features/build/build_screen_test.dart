@@ -392,18 +392,26 @@ void main() {
 
   test('knows GitHub\'s page for a new file', () {
     expect(
-        newDockerfilePage((
+        gitHubFilePage((
           address: 'https://github.com/co/Shop.git',
           branch: '',
           folder: 'my app/',
-        ), 'feature/a#1'),
+        ), 'feature/a#1', 'Dockerfile'),
         'https://github.com/co/Shop/new/feature/a%231/my%20app'
         '?filename=Dockerfile');
     expect(
-        newDockerfilePage(
+        gitHubFilePage(
             (address: 'https://gitlab.com/co/shop', branch: '', folder: ''),
-            'main'),
+            'main',
+            'Dockerfile'),
         isNull);
+    expect(
+        gitHubFilePage(
+            (address: 'https://github.com/co/shop', branch: '', folder: ''),
+            'main',
+            'docker-compose.yml',
+            exists: true),
+        'https://github.com/co/shop/edit/main/docker-compose.yml');
   });
 
   testWidgets('shows the folders, and what a refresh brings', (tester) async {

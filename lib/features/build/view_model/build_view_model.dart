@@ -3,18 +3,16 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
-import 'package:aqvionai/core/network/api_exception.dart';
 import 'package:aqvionai/core/ssh/connection_status.dart';
 import 'package:aqvionai/core/ssh/server_job.dart';
 import 'package:aqvionai/core/ssh/ssh_service.dart';
 import 'package:aqvionai/features/build/data/build_scripts.dart';
 import 'package:aqvionai/features/build/data/server_build.dart';
 import 'package:aqvionai/features/build/model/build.dart';
-import 'package:aqvionai/features/connections/model/connection.dart';
+import 'package:aqvionai/features/build/view_model/build_logins.dart';
 import 'package:aqvionai/features/connections/view_model/connections_view_model.dart';
 import 'package:aqvionai/features/docker/data/deploy_script.dart'
     show loginNeededCode;
-import 'package:aqvionai/features/docker/model/container.dart';
 import 'package:aqvionai/features/docker/model/login_choice.dart';
 import 'package:aqvionai/features/docker/view_model/deploy_draft.dart';
 import 'package:aqvionai/features/installer/view_model/installer_view_model.dart'
@@ -331,40 +329,20 @@ class BuildViewModel extends Notifier<BuildState> {
   ServerBuild get _connectedBuild =>
       _build ?? (throw const SshException('Not connected to the server.'));
 
-  Future<({String username, String secret})?> _open(LoginChoice choice) async {
-    switch (choice) {
-      case NoLogin():
-        return null;
-      case TypedLogin(:final username, :final secret):
-        return (username: username, secret: secret);
-      case SavedLogin(:final login):
-        try {
-          return (
-            username: login.username,
-            secret: await ref.read(loginSecretProvider)(login),
-          );
-        } on ApiException catch (e) {
-          throw SshException(e.message);
-        }
-    }
-  }
-
   /// Fetches and checks the code. Throws an [SshException] if that fails.
   Future<void> checkCode(CodeSource source, LoginChoice choice) async {
     final build = _connectedBuild;
-    // A saved token must never go to another place.
-    if (choice is SavedLogin &&
-        hostOf(choice.login.details['address'] ?? '') !=
-            hostOf(source.address)) {
-      throw SshException('This login is not for ${hostOf(source.address)}. '
-          'Choose another one.');
-    }
-    final code = await build.checkCode(source, await _open(choice));
+    checkGitLogin(source.address, choice);
+    final code = await build.checkCode(source, await openLogin(ref, choice));
     if (!ref.mounted) return;
     _gitLogin = choice;
     state = state.copyWith(code: code, loginNotes: const []);
     if (choice is TypedLogin && choice.isSaved) {
-      await _saveGitLogin(code, choice);
+      final (:login, :note) =
+          await saveGitLogin(ref, source.address, code.branch, choice);
+      if (!ref.mounted) return;
+      _gitLogin = login;
+      state = state.copyWith(loginNotes: [note]);
     }
   }
 
@@ -373,55 +351,8 @@ class BuildViewModel extends Notifier<BuildState> {
   Future<void> refreshCode() async {
     final build = _connectedBuild;
     final source = state.code!.source;
-    final code = await build.checkCode(source, await _open(_gitLogin));
+    final code = await build.checkCode(source, await openLogin(ref, _gitLogin));
     if (ref.mounted) state = state.copyWith(code: code);
-  }
-
-  /// Saves a login that the user typed, now that it has worked.
-  Future<void> _saveGitLogin(CheckedCode code, TypedLogin typed) async {
-    final address = code.source.address;
-    final host = hostOf(address);
-    String note;
-    try {
-      final logins = (await ref.read(connectionsViewModelProvider.future))
-          .ofKind(ConnectionKind.git);
-      final earlier = logins
-          .where((login) =>
-              login.username == typed.username &&
-              hostOf(login.details['address'] ?? '') == host)
-          .firstOrNull;
-      final taken = {for (final login in logins) login.name.toLowerCase()};
-      var name = typed.username;
-      for (var i = 2; taken.contains(name.toLowerCase()); i++) {
-        name = '${typed.username} $i';
-      }
-      final saved = await ref.read(connectionsViewModelProvider.notifier).save(
-          ConnectionKind.git,
-          earlier?.id,
-          earlier?.name ?? name,
-          earlier?.details ??
-              {
-                'provider': const {
-                      'github.com': 'GitHub',
-                      'gitlab.com': 'GitLab',
-                      'bitbucket.org': 'Bitbucket',
-                    }[host] ??
-                    'Other',
-                'address': address,
-                'username': typed.username,
-                'branch': code.branch,
-              },
-          typed.secret);
-      _gitLogin = SavedLogin(saved);
-      note = earlier == null
-          ? 'The Git login is saved as "${saved.name}".'
-          : 'The new token of "${saved.name}" is saved.';
-    } on ApiException catch (e) {
-      note = 'The Git login works, but could not be saved: ${e.message}';
-    }
-    if (ref.mounted) {
-      state = state.copyWith(loginNotes: [...state.loginNotes, note]);
-    }
   }
 
   /// Whether the checked code was fetched with a login, which is needed to
@@ -432,7 +363,7 @@ class BuildViewModel extends Notifier<BuildState> {
   Future<void> saveDockerfile(String dockerfile) async {
     final build = _connectedBuild;
     final code = state.code!;
-    final login = await _open(_gitLogin);
+    final login = await openLogin(ref, _gitLogin);
     if (login == null) {
       throw const SshException('Saving to Git needs a login.');
     }
@@ -450,11 +381,11 @@ class BuildViewModel extends Notifier<BuildState> {
     if (state.isBuilding) {
       throw const SshException('Wait until the current build has ended.');
     }
-    final login = await _open(choice);
+    final login = await openLogin(ref, choice);
     if (login == null) {
       throw const SshException('Pushing an image needs a login.');
     }
-    final plan = await build.build(order, await _open(_gitLogin), login);
+    final plan = await build.build(order, await openLogin(ref, _gitLogin), login);
     if (!ref.mounted || _build != build) return;
     _order = order;
     _registryLogin = choice;
@@ -483,20 +414,10 @@ class BuildViewModel extends Notifier<BuildState> {
     final login = _registryLogin;
     final image = _order?.image;
     if (login is! TypedLogin || !login.isSaved || image == null) return;
-    String note;
-    try {
-      final saved = await ref
-          .read(connectionsViewModelProvider.notifier)
-          .saveForRegistry(registryOf(image), namespaceOf(image),
-              login.username, login.secret);
-      _registryLogin = SavedLogin(saved);
-      note = 'The registry login is saved as "${saved.name}".';
-    } on ApiException catch (e) {
-      note = 'The registry login works, but could not be saved: ${e.message}';
-    }
-    if (ref.mounted) {
-      state = state.copyWith(loginNotes: [...state.loginNotes, note]);
-    }
+    final saved = await saveRegistryLogin(ref, image, login);
+    if (!ref.mounted) return;
+    _registryLogin = saved.login;
+    state = state.copyWith(loginNotes: [...state.loginNotes, saved.note]);
   }
 
   Future<void> _follow(ServerBuild build, BuildPlan plan) async {

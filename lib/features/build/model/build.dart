@@ -86,9 +86,11 @@ String? addressProblem(String value) =>
 String hostOf(String address) =>
     Uri.tryParse(address.trim())?.authority.toLowerCase() ?? '';
 
-/// GitHub's own page for adding a Dockerfile, where the user is signed in with
-/// the browser. Null for other servers.
-String? newDockerfilePage(CodeSource source, String branch) {
+/// GitHub's own page for adding the file [name], or for changing it if it
+/// [exists]. The user is signed in there with the browser. Null for other
+/// servers.
+String? gitHubFilePage(CodeSource source, String branch, String name,
+    {bool exists = false}) {
   final address = cleanAddress(source.address);
   if (hostOf(address) != 'github.com') return null;
   final folder = source.folder.replaceFirst(RegExp(r'/+$'), '');
@@ -96,11 +98,12 @@ String? newDockerfilePage(CodeSource source, String branch) {
       .replace(
         path: [
           Uri.parse(address).path.replaceFirst(RegExp(r'\.git$'), ''),
-          'new',
+          exists ? 'edit' : 'new',
           branch,
           if (folder.isNotEmpty) folder,
+          if (exists) name,
         ].join('/'),
-        queryParameters: {'filename': 'Dockerfile'},
+        queryParameters: exists ? null : {'filename': name},
       )
       .toString();
 }

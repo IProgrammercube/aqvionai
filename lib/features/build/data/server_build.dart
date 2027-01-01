@@ -16,6 +16,34 @@ class GitLoginNeeded extends SshException {
   const GitLoginNeeded(super.message);
 }
 
+/// Runs a script and returns what it says behind markers.
+Future<List<String>> askServer(
+    SshConnection connection, RootShell root, String script) async {
+  final result = await connection.run(root.wrap('bash -s'),
+      input: script, timeout: const Duration(minutes: 6));
+  final lines = const LineSplitter().convert(result.output);
+  if (result.exitCode == 0) return lines;
+  final problem = lines
+      .where((line) => line.startsWith(problemMarker))
+      .map((line) => cleanServerText(line.substring(problemMarker.length)))
+      .firstOrNull;
+  if (result.exitCode == loginNeededCode && problem != null) {
+    throw GitLoginNeeded(problem);
+  }
+  final said = [
+    for (final line in lines)
+      if (!line.startsWith('@@') && line.trim().isNotEmpty)
+        cleanServerText(line),
+  ];
+  throw SshException(problem == null
+      ? 'The server could not do this.'
+      : [
+          problem.replaceFirst(' See the lines above.', ''),
+          if (problem.contains('See the lines above'))
+            'It says: ${said.take(3).join(' ')}',
+        ].join(' '));
+}
+
 /// Builds images on a connected server. Methods throw an [SshException] with a
 /// message for the user if they fail.
 class ServerBuild {
@@ -54,33 +82,6 @@ elif ! command -v git >/dev/null; then echo "@issue gitMissing"; fi
     return (issue: issue, building: building);
   }
 
-  /// Runs a script and returns what it says behind markers.
-  Future<List<String>> _ask(String script) async {
-    final result = await _connection.run(_root!.wrap('bash -s'),
-        input: script, timeout: const Duration(minutes: 6));
-    final lines = const LineSplitter().convert(result.output);
-    if (result.exitCode == 0) return lines;
-    final problem = lines
-        .where((line) => line.startsWith(problemMarker))
-        .map((line) => cleanServerText(line.substring(problemMarker.length)))
-        .firstOrNull;
-    if (result.exitCode == loginNeededCode && problem != null) {
-      throw GitLoginNeeded(problem);
-    }
-    final said = [
-      for (final line in lines)
-        if (!line.startsWith('@@') && line.trim().isNotEmpty)
-          cleanServerText(line),
-    ];
-    throw SshException(problem == null
-        ? 'The server could not do this.'
-        : [
-            problem.replaceFirst(' See the lines above.', ''),
-            if (problem.contains('See the lines above'))
-              'It says: ${said.take(3).join(' ')}',
-          ].join(' '));
-  }
-
   static String? _after(List<String> lines, String marker) => lines
       .where((line) => line.startsWith(marker))
       .firstOrNull
@@ -88,7 +89,7 @@ elif ! command -v git >/dev/null; then echo "@issue gitMissing"; fi
 
   /// Fetches the code, looks at it and removes it from the server again.
   Future<CheckedCode> checkCode(CodeSource source, GitLogin? login) async {
-    final lines = await _ask(checkCodeScript(source, login));
+    final lines = await askServer(_connection, _root!, checkCodeScript(source, login));
     final files = <String>[];
     final contents = <String, String>{};
     final secrets = <String>[];
@@ -150,8 +151,8 @@ elif ! command -v git >/dev/null; then echo "@issue gitMissing"; fi
   /// Returns the new commit.
   Future<String> saveDockerfile(
       CheckedCode code, String dockerfile, GitLogin login) async {
-    final lines = await _ask(saveDockerfileScript(
-        code.source, code.branch, code.commit, dockerfile, login));
+    final lines = await askServer(_connection, _root!, saveFileScript(
+        code.source, code.branch, code.commit, 'Dockerfile', dockerfile, login));
     return _after(lines, commitMarker)?.trim() ??
         (throw const SshException('The server could not do this.'));
   }

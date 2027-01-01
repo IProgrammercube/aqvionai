@@ -6,8 +6,8 @@ import 'package:aqvionai/core/network/browser.dart';
 import 'package:aqvionai/core/ssh/connection_status.dart';
 import 'package:aqvionai/core/ssh/ssh_service.dart';
 import 'package:aqvionai/core/widgets/connection_widgets.dart';
-import 'package:aqvionai/features/auth/view_model/account_provider.dart';
 import 'package:aqvionai/features/build/model/build.dart';
+import 'package:aqvionai/features/build/view/git_login_fields.dart';
 import 'package:aqvionai/features/build/view/project_files.dart';
 import 'package:aqvionai/features/build/view_model/build_view_model.dart';
 import 'package:aqvionai/features/connections/model/connection.dart';
@@ -39,10 +39,6 @@ class BuildTab extends ConsumerStatefulWidget {
 class _BuildTabState extends ConsumerState<BuildTab> {
   static const _pages = ['Code', 'Check', 'Image', 'Build'];
 
-  /// Besides the numbers of saved logins.
-  static const _none = 0;
-  static const _typed = -1;
-
   late final _provider = buildViewModelProvider(widget.tabId);
   final _form = GlobalKey<FormState>();
   final _registry = GlobalKey<RegistryLoginPickerState>();
@@ -50,8 +46,7 @@ class _BuildTabState extends ConsumerState<BuildTab> {
   final _address = TextEditingController();
   final _branch = TextEditingController();
   final _folder = TextEditingController();
-  final _gitUser = TextEditingController();
-  final _gitToken = TextEditingController();
+  final _gitLogin = GitLoginInput();
   final _dockerfile = TextEditingController();
   final _image = TextEditingController();
   final _version = TextEditingController(text: '1.0');
@@ -61,11 +56,9 @@ class _BuildTabState extends ConsumerState<BuildTab> {
 
   /// Whether GitHub's page for adding the Dockerfile was opened.
   bool _addedAtGitHub = false;
-  int? _gitLogin;
 
   /// The address that came from a saved login, and not from the user.
   String _filledAddress = '';
-  bool _savesGitLogin = true;
   bool _isTested = true;
   bool _isDeployed = false;
   bool _isPublic = true;
@@ -80,10 +73,6 @@ class _BuildTabState extends ConsumerState<BuildTab> {
   static const _refreshing = 'Getting the newest files...';
 
   BuildViewModel get _viewModel => ref.read(_provider.notifier);
-  Connections get _logins =>
-      ref.read(connectionsViewModelProvider).value ?? const [];
-  bool get _canManage =>
-      ref.read(accountProvider).value?.canManageServers ?? true;
 
   @override
   void initState() {
@@ -97,8 +86,9 @@ class _BuildTabState extends ConsumerState<BuildTab> {
   @override
   void dispose() {
     _scroll.dispose();
+    _gitLogin.dispose();
     for (final controller in [
-      _address, _branch, _folder, _gitUser, _gitToken, _dockerfile, _image, //
+      _address, _branch, _folder, _dockerfile, _image, //
       _version, _port, _serverPort,
     ]) {
       controller.dispose();
@@ -157,46 +147,18 @@ class _BuildTabState extends ConsumerState<BuildTab> {
         ),
       );
 
-  List<SavedConnection> get _gitLogins => [
-        for (final login in _logins.ofKind(ConnectionKind.git))
-          if (login.hasSecret) login,
-      ];
-
-  /// Without saved logins, most likely the repository is public.
-  int? get _gitValue {
-    final logins = _gitLogins;
-    final picked = _gitLogin;
-    if (picked != null &&
-        (picked <= _none || logins.any((login) => login.id == picked))) {
-      return picked;
-    }
-    return logins.isEmpty ? _none : null;
+  void _useGitLogin(SavedConnection login) {
+    final current = _address.text.trim();
+    // Keeps what the user typed.
+    if (current.isNotEmpty && current != _filledAddress) return;
+    _address.text = _filledAddress = login.details['address'] ?? '';
+    _branch.text = login.details['branch'] ?? '';
   }
-
-  void _chooseGitLogin(int? id) => setState(() {
-        _gitLogin = id;
-        final login = _gitLogins.where((login) => login.id == id).firstOrNull;
-        if (login == null) return;
-        final current = _address.text.trim();
-        // Keeps what the user typed.
-        if (current.isNotEmpty && current != _filledAddress) return;
-        _address.text = _filledAddress = login.details['address'] ?? '';
-        _branch.text = login.details['branch'] ?? '';
-      });
 
   Future<void> _check() async {
     if (!_form.currentState!.validate()) return;
     _address.text = cleanAddress(_address.text);
-    final value = _gitValue;
-    final choice = switch (value) {
-      _none || null => const NoLogin(),
-      _typed => TypedLogin(
-          username: _gitUser.text.trim(),
-          secret: _gitToken.text.trim(),
-          isSaved: _savesGitLogin && _canManage,
-        ),
-      final id => SavedLogin(_logins.firstWhere((login) => login.id == id)),
-    };
+    final choice = _gitLogin.choice(ref);
     final earlier = ref.read(_provider).code;
     final worked = await _run(
         'Getting the code...',
@@ -208,7 +170,7 @@ class _BuildTabState extends ConsumerState<BuildTab> {
                   .replaceFirst(RegExp(r'/+$'), ''),
             ), choice));
     if (!worked) return;
-    _gitToken.clear();
+    _gitLogin.token.clear();
     final code = ref.read(_provider).code!;
     // What the user has changed stays for the same program.
     final isSame = earlier != null &&
@@ -314,13 +276,9 @@ class _BuildTabState extends ConsumerState<BuildTab> {
     if (started) _open(3);
   }
 
-  String? _required(String? value) =>
-      (value ?? '').trim().isEmpty ? 'Fill in this field' : null;
-
   @override
   Widget build(BuildContext context) {
     ref.watch(connectionsViewModelProvider);
-    ref.watch(accountProvider);
     final state = ref.watch(_provider);
     ref.listen(_provider.select((s) => s.changedFingerprint),
         (_, fingerprint) async {
@@ -596,11 +554,9 @@ class _BuildTabState extends ConsumerState<BuildTab> {
     String? Function(String? value) check, {
     String? hint,
     String? help,
-    bool isSecret = false,
   }) =>
       TextFormField(
         controller: controller,
-        obscureText: isSecret,
         autocorrect: false,
         enableSuggestions: false,
         decoration: InputDecoration(
@@ -613,47 +569,10 @@ class _BuildTabState extends ConsumerState<BuildTab> {
         validator: check,
       );
 
-  List<Widget> _codePage() {
-    final logins = _gitLogins;
-    final value = _gitValue;
-    return [
+  List<Widget> _codePage() => [
       _heading('Where is the code?',
           'It is fetched and built on ${widget.server.name}.'),
-      DropdownButtonFormField<int>(
-        key: ValueKey(('git', value, logins.length)),
-        initialValue: value,
-        isExpanded: true,
-        decoration: const InputDecoration(labelText: 'Git login'),
-        hint: const Text('Select a username'),
-        items: [
-          for (final login in logins)
-            DropdownMenuItem(
-              value: login.id,
-              child: Text('${login.username} (${login.name})',
-                  overflow: TextOverflow.ellipsis),
-            ),
-          const DropdownMenuItem(
-              value: _none, child: Text('No login (public repository)')),
-          const DropdownMenuItem(
-              value: _typed, child: Text('Enter another login')),
-        ],
-        onChanged: _chooseGitLogin,
-        validator: (value) => value == null ? 'Select a login' : null,
-      ),
-      if (value == _typed) ...[
-        FieldPair(
-          _field('Username', _gitUser, _required),
-          _field('Access token', _gitToken, _required,
-              isSecret: true, help: 'Not your password'),
-        ),
-        if (_canManage)
-          _checkbox(
-            _savesGitLogin,
-            'Save it for next time',
-            'Under Jenkins & Connections, once it has worked.',
-            (value) => setState(() => _savesGitLogin = value),
-          ),
-      ],
+      GitLoginFields(input: _gitLogin, onSaved: _useGitLogin),
       _field('Repository address', _address,
           (value) => addressProblem(value!.trim()),
           hint: 'https://github.com/my-company/shop.git'),
@@ -666,7 +585,6 @@ class _BuildTabState extends ConsumerState<BuildTab> {
             hint: 'backend', help: 'If the program is not at the top'),
       ),
     ];
-  }
 
   Widget _checkbox(bool value, String title, String text,
           ValueChanged<bool> onChanged) =>
@@ -734,7 +652,8 @@ class _BuildTabState extends ConsumerState<BuildTab> {
                 icon: const Icon(Icons.restart_alt_rounded, size: 18),
                 label: const Text('Back to our suggestion'),
               ),
-            if (newDockerfilePage(code.source, code.branch) case final page?)
+            if (gitHubFilePage(code.source, code.branch, 'Dockerfile')
+                case final page?)
               OutlinedButton.icon(
                 onPressed: _busy == null ? () => _addAtGitHub(page) : null,
                 icon: const Icon(Icons.open_in_new_rounded, size: 18),
