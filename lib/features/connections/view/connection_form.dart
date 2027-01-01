@@ -7,12 +7,20 @@ import 'package:aqvionai/features/connections/model/connection.dart';
 import 'package:aqvionai/features/connections/view_model/connections_view_model.dart';
 import 'package:aqvionai/features/servers/view/servers_theme.dart';
 
-/// Adds, changes, tests or removes one connection. Show it only once the saved
-/// connections are loaded.
+/// Adds, changes, tests or removes one login. Show it only once the saved
+/// logins are loaded.
 class ConnectionForm extends ConsumerStatefulWidget {
-  const ConnectionForm(this.kind, {super.key});
+  const ConnectionForm(this.kind,
+      {super.key, this.saved, this.onBack, this.onRemoved});
 
   final ConnectionKind kind;
+
+  /// The login to change. Null adds a new one.
+  final SavedConnection? saved;
+
+  /// Leads back to the list of logins, if there is one.
+  final VoidCallback? onBack;
+  final VoidCallback? onRemoved;
 
   @override
   ConsumerState<ConnectionForm> createState() => _ConnectionFormState();
@@ -20,15 +28,22 @@ class ConnectionForm extends ConsumerStatefulWidget {
 
 class _ConnectionFormState extends ConsumerState<ConnectionForm> {
   final _formKey = GlobalKey<FormState>();
+  final _name = TextEditingController();
   final _secret = TextEditingController();
+
+  /// Null until it has been saved for the first time.
+  late int? _id = widget.saved?.id;
   late final Map<String, TextEditingController> _values;
   bool _isBusy = false;
   ConnectionTest? _result;
 
   ConnectionKind get _kind => widget.kind;
 
-  SavedConnection? get _saved =>
-      ref.read(connectionsViewModelProvider).value?[_kind];
+  /// There is only one Jenkins user, so it needs no name.
+  bool get _hasName => _kind != ConnectionKind.jenkins;
+
+  SavedConnection? _find(Connections? logins) =>
+      logins?.where((login) => login.id == _id).firstOrNull;
 
   Map<String, String> get _details => {
         for (final MapEntry(:key, :value) in _values.entries)
@@ -38,7 +53,10 @@ class _ConnectionFormState extends ConsumerState<ConnectionForm> {
   @override
   void initState() {
     super.initState();
-    final saved = _saved?.details;
+    final saved = widget.saved?.details;
+    final others = ref.read(connectionsViewModelProvider).value ?? const [];
+    _name.text = widget.saved?.name ??
+        (others.ofKind(_kind).isEmpty ? _kind.label : '');
     _values = {
       for (final field in _kind.fields)
         field.key:
@@ -48,7 +66,7 @@ class _ConnectionFormState extends ConsumerState<ConnectionForm> {
 
   @override
   void dispose() {
-    for (final controller in [_secret, ..._values.values]) {
+    for (final controller in [_name, _secret, ..._values.values]) {
       controller.dispose();
     }
     super.dispose();
@@ -76,11 +94,14 @@ class _ConnectionFormState extends ConsumerState<ConnectionForm> {
   void _save() {
     if (!_formKey.currentState!.validate()) return;
     _run(() async {
-      await ref
+      final saved = await ref
           .read(connectionsViewModelProvider.notifier)
-          .save(_kind, _details, _secret.text);
-      if (mounted) _secret.clear();
-      return ConnectionTest(ok: true, message: "${_kind.label} is saved.");
+          .save(_kind, _id, _name.text.trim(), _details, _secret.text);
+      if (mounted) {
+        _id = saved.id;
+        _secret.clear();
+      }
+      return ConnectionTest(ok: true, message: "${saved.name} is saved.");
     });
   }
 
@@ -88,16 +109,16 @@ class _ConnectionFormState extends ConsumerState<ConnectionForm> {
     if (!_formKey.currentState!.validate()) return;
     _run(() => ref
         .read(connectionsViewModelProvider.notifier)
-        .test(_kind, _details, _secret.text));
+        .test(_kind, _id, _details, _secret.text));
   }
 
-  Future<void> _remove() async {
+  Future<void> _remove(SavedConnection saved) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: Colors.white,
-        title: Text("Remove ${_kind.label}?"),
-        content: Text("Its details${_saved?.hasSecret ?? false
+        title: Text("Remove ${saved.name}?"),
+        content: Text("Its details${saved.hasSecret
             ? " and the saved ${_kind.secret.toLowerCase()}"
             : ""} are deleted here. Nothing changes at the other side."),
         actions: [
@@ -114,16 +135,23 @@ class _ConnectionFormState extends ConsumerState<ConnectionForm> {
     );
     if (confirmed != true || !mounted) return;
     await _run(() async {
-      await ref.read(connectionsViewModelProvider.notifier).remove(_kind);
+      await ref.read(connectionsViewModelProvider.notifier).remove(saved);
       if (mounted) {
-        _secret.clear();
-        for (final field in _kind.fields) {
-          _values[field.key]!.text = field.initial;
-        }
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text("${saved.name} is removed.")));
+        widget.onRemoved?.call();
       }
-      return ConnectionTest(ok: true, message: "${_kind.label} is removed.");
+      return const ConnectionTest(ok: true, message: "Removed.");
     });
   }
+
+  String? _nameProblem(String name, Connections logins) => name.isEmpty
+      ? "Fill in this field"
+      : logins.ofKind(_kind).any((other) =>
+              other.id != _id && other.name.toLowerCase() == name.toLowerCase())
+          ? "Another login already has this name"
+          : null;
 
   Widget _field(ConnectionField field) {
     final controller = _values[field.key]!;
@@ -165,13 +193,23 @@ class _ConnectionFormState extends ConsumerState<ConnectionForm> {
 
   @override
   Widget build(BuildContext context) {
-    final saved = ref.watch(connectionsViewModelProvider).value?[_kind];
+    final logins = ref.watch(connectionsViewModelProvider).value ?? const [];
+    final saved = _find(logins);
     final hasSavedSecret = saved?.hasSecret ?? false;
     final isJenkins = _kind == ConnectionKind.jenkins;
     final needsSecret = !isJenkins || _values["password"]!.text == ownPassword;
     return BillingPanel(
-      title: isJenkins || saved != null ? _kind.label : "Add ${_kind.label}",
+      title: isJenkins ? _kind.label : saved?.name ?? "Add ${_kind.label}",
       children: [
+        if (widget.onBack case final onBack?)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: _isBusy ? null : onBack,
+              icon: const Icon(Icons.arrow_back_rounded, size: 18),
+              label: Text("All ${_kind.label} logins"),
+            ),
+          ),
         Text(_kind.description,
             style: const TextStyle(color: serversMutedText)),
         Form(
@@ -183,6 +221,20 @@ class _ConnectionFormState extends ConsumerState<ConnectionForm> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 16,
             children: [
+              if (_hasName)
+                TextFormField(
+                  controller: _name,
+                  enabled: !_isBusy,
+                  maxLength: 60,
+                  textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(
+                    labelText: "Name",
+                    hintText: "Client A",
+                    helperText: "To tell your logins apart",
+                    counterText: "",
+                  ),
+                  validator: (value) => _nameProblem(value!.trim(), logins),
+                ),
               for (final field in _kind.fields) _field(field),
               if (needsSecret)
                 TextFormField(
@@ -221,7 +273,7 @@ class _ConnectionFormState extends ConsumerState<ConnectionForm> {
               ),
             if (saved != null)
               TextButton(
-                onPressed: _isBusy ? null : _remove,
+                onPressed: _isBusy ? null : () => _remove(saved),
                 child:
                     const Text("Remove", style: TextStyle(color: Colors.red)),
               ),

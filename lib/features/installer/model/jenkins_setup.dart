@@ -35,8 +35,9 @@ class JenkinsSetup {
   /// Values that all jobs can use, such as the address of a registry.
   final Map<String, String> variables;
 
-  /// For a first job that fetches the code. Needs the login `git-login`.
-  final ({String address, String branch})? repository;
+  /// For a first job that fetches the code. `login` is the [JenkinsLogin.id]
+  /// that it uses.
+  final ({String address, String branch, String login})? repository;
 }
 
 class JenkinsUser {

@@ -8,6 +8,23 @@ const stepMarker = '@@step ';
 const problemMarker = '@@problem ';
 const resultMarker = '@@result ';
 
+/// A command to show to the user, as `step|what it does|command`.
+const commandMarker = '@@command ';
+
+/// Lets a script tell its [commands] before it starts. They are only shown, so
+/// they can be simpler than the real ones, but never with a secret in them.
+String tellCommands(List<JobCommand> commands) => [
+      for (final JobCommand(:step, :command, :about) in commands)
+        "printf '%s\\n' ${shellQuote('$commandMarker$step|$about|$command')}\n",
+    ].join();
+
+/// Quotes [value] only if a shell needs it, for commands that people read.
+/// What is still to be entered, such as `<image>`, stays as it is.
+String readableQuote(String value) =>
+    RegExp(r'^([A-Za-z0-9_./:@%+=,-]|<[a-z]+>)+$').hasMatch(value)
+        ? value
+        : shellQuote(value);
+
 /// What a running job says.
 sealed class JobEvent {}
 
@@ -15,6 +32,16 @@ class JobStep extends JobEvent {
   JobStep(this.index);
 
   final int index;
+}
+
+/// One of the commands that do the job. [about] says in simple words what it
+/// is for.
+class JobCommand extends JobEvent {
+  JobCommand(this.step, this.command, this.about);
+
+  final int step;
+  final String command;
+  final String about;
 }
 
 class JobOutput extends JobEvent {
@@ -117,11 +144,22 @@ while [ ! -s pid ] && [ ! -s log ] && [ \$n -lt 50 ]; do sleep 0.1; n=\$((n+1));
                 ? JobProblem(line.substring(problemMarker.length))
                 : line.startsWith(resultMarker)
                     ? _result(line.substring(resultMarker.length))
-                    : JobOutput(cleanServerText(line));
+                    : line.startsWith(commandMarker)
+                        ? _command(line.substring(commandMarker.length))
+                        : JobOutput(cleanServerText(line));
       }
     } finally {
       process.stop();
     }
+  }
+
+  static JobEvent _command(String line) {
+    final parts = line.split('|');
+    final step = int.tryParse(parts.first);
+    return step == null || parts.length < 3
+        ? JobOutput(cleanServerText(line))
+        : JobCommand(step, cleanServerText(parts.sublist(2).join('|')),
+            cleanServerText(parts[1]));
   }
 
   static JobResult _result(String line) {

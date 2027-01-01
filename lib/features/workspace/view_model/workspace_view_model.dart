@@ -7,7 +7,7 @@ part 'workspace_view_model.freezed.dart';
 
 /// The screens that work on servers. Each is open at most once, with a tab per
 /// server.
-enum WorkKind { terminal, files, activity, services, installer, docker }
+enum WorkKind { terminal, files, activity, services, installer, docker, build }
 
 /// [server] was the last one asked for; [request] grows each time, so that the
 /// screen can tell when to show it.

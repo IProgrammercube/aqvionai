@@ -61,7 +61,11 @@ const jenkinsSetup = JenkinsSetup(
   logins: [
     JenkinsLogin(id: 'git-login', label: 'Git', username: 'bot', secret: "'"),
   ],
-  repository: (address: 'https://github.com/a/b.git', branch: 'main'),
+  repository: (
+    address: 'https://github.com/a/b.git',
+    branch: 'main',
+    login: 'git-login',
+  ),
 );
 
 /// Opens the installer from the menu for the only server.

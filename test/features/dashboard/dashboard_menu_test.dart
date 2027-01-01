@@ -52,6 +52,16 @@ void main() {
     expect(find.byType(DashboardMenu), findsNothing);
   });
 
+  testWidgets('items under Docker are in view once it is opened',
+      (tester) async {
+    useScreenSize(tester, const Size(1200, 700));
+    await showSettled(tester, const DashboardScreen());
+    await tapAndSettle(tester, inMenu('Docker'));
+    expect(inMenu('Build from Git').hitTestable(), findsOneWidget);
+    expect(inMenu('Images').hitTestable(), findsOneWidget);
+    expect(inMenu('Soon'), findsWidgets);
+  });
+
   testWidgets('every menu item can be reached on a short window',
       (tester) async {
     useScreenSize(tester, const Size(900, 420));

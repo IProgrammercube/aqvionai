@@ -32,6 +32,9 @@ class FakeDocker {
 
   /// Why Docker does not describe its containers.
   String? readError;
+
+  /// What Docker answers instead of describing its containers.
+  String? strangeAnswer;
   String _about = '';
 
   static Map<String, dynamic> container(String name, String image,
@@ -102,6 +105,7 @@ class FakeDocker {
     final job = isDeploying ? 'job=$_about\n' : '';
     if (issue case final issue?) return answer('@issue $issue\n$job');
     if (readError case final text?) return answer('@images 1\n', 0, text);
+    if (strangeAnswer case final text?) return answer(text);
     return answer([
       '@now ${DateTime.utc(2026, 12, 31, 12).millisecondsSinceEpoch ~/ 1000}',
       '@containers',

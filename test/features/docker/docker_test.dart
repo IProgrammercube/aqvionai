@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:aqvionai/core/ssh/ssh_service.dart';
+import 'package:aqvionai/features/build/view/build_screen.dart';
 import 'package:aqvionai/features/dashboard/view/dashboard_screen.dart';
+import 'package:aqvionai/features/docker/view_model/docker_view_model.dart';
 import 'package:aqvionai/features/docker/data/deploy_script.dart';
 import 'package:aqvionai/features/docker/data/server_docker.dart';
 import 'package:aqvionai/features/docker/model/container.dart';
@@ -140,6 +142,29 @@ void main() {
     expect(decodePublishing(encodePublishing(publishing)), publishing);
   });
 
+  testWidgets('says so and goes on if an answer is strange', (tester) async {
+    await openDocker(tester);
+    for (final (answer, message) in [
+      ('@containers 1\n{"id":', 'unknown form'),
+      ('@containers 1\n{"id":"a","name":"/a","state":null}', 'unknown form'),
+      ('@containers 2\n@images 1\n', 'has 2 containers'),
+    ]) {
+      ssh.docker.strangeAnswer = answer;
+      await tester.pump(DockerViewModel.refreshInterval);
+      await tester.pumpAndSettle();
+      expect(find.textContaining(message), findsOneWidget);
+    }
+    ssh.docker.strangeAnswer = '@containers 0\n@images 1\n';
+    await tester.pump(DockerViewModel.refreshInterval);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No containers yet'), findsOneWidget);
+    ssh.docker.strangeAnswer = null;
+    await tester.pump(DockerViewModel.refreshInterval);
+    await tester.pumpAndSettle();
+    expect(inCard('shop', 'quay.io/co/shop · version 1.0 · port 8081'),
+        findsOneWidget);
+  });
+
   testWidgets('shows what runs and what does not', (tester) async {
     await openDocker(tester);
     expect(find.text('Not working'), findsNWidgets(2));
@@ -147,7 +172,10 @@ void main() {
     expect(inCard('worker', 'Restarting'), findsOneWidget);
     expect(find.text('1.9 GB'), findsOneWidget);
     expect(inCard('shop', 'Update'), findsOneWidget);
-    expect(inCard('shop', 'Remove'), findsNothing);
+    expect(inCard('shop', 'Delete'), findsNothing);
+    expect(find.text('Stopped'), findsNWidgets(3),
+        reason: 'figure, list and the label of old');
+    expect(find.text('Delete all stopped'), findsNothing, reason: 'only one');
     expect(inCard('db', 'Update'), findsNothing,
         reason: 'the app did not start it, so it does not know its options');
   });
@@ -160,14 +188,31 @@ void main() {
     await press(tester, inCard('shop', 'Stop'));
     await tapAndSettle(tester, find.widgetWithText(FilledButton, 'Stop'));
     expect(find.text('shop was stopped.'), findsOneWidget);
-    await press(tester, inCard('old', 'Remove'));
-    await tapAndSettle(tester, find.widgetWithText(FilledButton, 'Remove'));
+    await press(tester, inCard('old', 'Delete'));
+    await tapAndSettle(tester, find.widgetWithText(FilledButton, 'Delete'));
     expect(ssh.docker.controlled, ['stop shop', 'rm old']);
     expect(find.byKey(const ValueKey('old')), findsNothing);
 
     ssh.docker.refusal = 'port is already allocated';
     await press(tester, inCard('db', 'Start'));
     expect(find.text('Docker says: port is already allocated'), findsOneWidget);
+  });
+
+  testWidgets('deletes all that are stopped, and nothing else',
+      (tester) async {
+    ssh.docker.containers
+        .add(FakeDocker.container('older', 'nginx:1.26', status: 'exited'));
+    await openDocker(tester);
+    await press(tester, find.text('Delete all stopped'));
+    expect(find.textContaining('old, older'), findsOneWidget);
+    await tapAndSettle(tester, find.text('Cancel'));
+    expect(ssh.docker.controlled, isEmpty);
+    await press(tester, find.text('Delete all stopped'));
+    await tapAndSettle(tester, find.text('Delete all'));
+    expect(ssh.docker.controlled, ['rm old', 'rm older']);
+    expect(find.text('2 containers were deleted.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('db')), findsOneWidget);
+    expect(find.text('Delete all stopped'), findsNothing);
   });
 
   testWidgets('shows the log of a container', (tester) async {
@@ -207,7 +252,9 @@ void main() {
     await press(tester, find.widgetWithText(FilledButton, 'Deploy'));
     final script = ssh.docker.scripts.single;
     expect(script, contains("image='quay.io/co/web:1.4'"));
-    expect(script, contains(r'-p $port:80'));
+    expect(script, contains('inside=80\n'));
+    expect(script, contains("'ai.aqvion.deploy=8090|'\"\$inside\"'|"));
+    expect(script, contains(r'-p $port:$inside'));
     expect(script, contains("--username 'co+bot' --password-stdin 'quay.io'"));
     expect(backend.releasedSecrets, ['QUAY']);
     expect(find.text('Deploying web'), findsOneWidget);
@@ -223,6 +270,183 @@ void main() {
     expect(find.text('web runs'), findsNothing);
   });
 
+  void saveQuay(String key, String name, String organisation) =>
+      backend.connections[key] = {
+        'kind': 'QUAY',
+        'name': name,
+        'details': {
+          'address': 'quay.io',
+          'organisation': organisation,
+          'robot': '$organisation+bot',
+        },
+        'hasSecret': true,
+      };
+
+  Future<void> refuse(WidgetTester tester) async {
+    ssh.docker.log!.write('@@step 1\n@@problem quay.io did not accept it.\n');
+    ssh.docker.end(loginNeededCode);
+    await arrive(tester);
+  }
+
+  testWidgets('the login that fits the image is chosen', (tester) async {
+    saveQuay('a', 'Company', 'other');
+    saveQuay('b', 'Client A', 'clienta');
+    await openDocker(tester);
+    await fillForm(tester);
+    await press(tester, find.widgetWithText(FilledButton, 'Deploy'));
+    expect(find.text('Select a login'), findsOneWidget,
+        reason: 'none is for co');
+    expect(ssh.docker.scripts, isEmpty);
+
+    await tester.enterText(field('Image'), 'quay.io/clienta/web');
+    await tester.pumpAndSettle();
+    expect(find.text('clienta+bot (Client A)'), findsOneWidget);
+    await press(tester, find.text('clienta+bot (Client A)'));
+    await tapAndSettle(tester, find.text('other+bot (Company)').last);
+    await press(tester, find.widgetWithText(FilledButton, 'Deploy'));
+    expect(ssh.docker.scripts.single, contains("--username 'other+bot'"));
+    expect(ssh.docker.scripts.single,
+        contains("--label 'ai.aqvion.login=other+bot'"));
+  });
+
+  testWidgets('a saved login can be selected before the image',
+      (tester) async {
+    saveQuay('QUAY', 'Company', 'co');
+    await openDocker(tester);
+    expect(find.textContaining('You already have a saved login'),
+        findsOneWidget);
+    await press(tester, find.text('Select a username'));
+    await tapAndSettle(tester, find.text('co+bot (Company)').last);
+    expect(find.text('quay.io/co/'), findsOneWidget);
+    await press(tester, find.widgetWithText(FilledButton, 'Deploy'));
+    expect(find.text('Add the name of the image at the end'), findsOneWidget);
+    await fillForm(tester);
+    await press(tester, find.widgetWithText(FilledButton, 'Deploy'));
+    expect(ssh.docker.scripts.single, contains("--username 'co+bot'"));
+  });
+
+  testWidgets('a private image offers the saved login, which can fail too',
+      (tester) async {
+    saveQuay('QUAY', 'Company', 'co');
+    await openDocker(tester);
+    await fillForm(tester);
+    await tester.pumpAndSettle();
+    await press(tester, find.text('co+bot (Company)'));
+    await tapAndSettle(tester, find.text('No login (public image)').last);
+    await press(tester, find.widgetWithText(FilledButton, 'Deploy'));
+    await refuse(tester);
+    await press(tester, find.text('Continue'));
+    expect(ssh.docker.scripts.last, contains("--username 'co+bot'"),
+        reason: 'the saved one was selected');
+    await refuse(tester);
+    expect(field('Username or robot account'), findsOneWidget,
+        reason: 'its token is asked for');
+    expect(find.text('co+bot'), findsOneWidget);
+  });
+
+  testWidgets('a typed token stays only with its registry', (tester) async {
+    String token() => tester
+        .widget<TextFormField>(field('Password or token'))
+        .controller!
+        .text;
+    await openDocker(tester);
+    await press(tester, find.text('No login (public image)'));
+    await tapAndSettle(tester, find.text('Enter another login').last);
+    await tester.enterText(field('Password or token'), 'mine');
+    await tester.enterText(field('Image'), 'quay.io/co/web');
+    await tester.pumpAndSettle();
+    expect(token(), 'mine', reason: 'typed before the image');
+    await tester.enterText(field('Password or token'), 'mine2');
+    await tester.enterText(field('Image'), 'ghcr.io/co/web');
+    await tester.pumpAndSettle();
+    expect(token(), isEmpty);
+  });
+
+  testWidgets('a refused login is replaced and saved once it works',
+      (tester) async {
+    saveQuay('QUAY', 'Company', 'co');
+    await openDocker(tester);
+    await fillForm(tester);
+    await press(tester, find.widgetWithText(FilledButton, 'Deploy'));
+    await refuse(tester);
+    expect(find.text('quay.io did not accept it.'), findsOneWidget);
+    expect(find.text('co+bot'), findsOneWidget, reason: 'filled in');
+    await press(tester, find.text('Continue'));
+    expect(find.text('Fill in this field'), findsOneWidget);
+    await tester.enterText(field('Password or token'), 'wrong');
+    await press(tester, find.text('Continue'));
+    expect(ssh.docker.scripts.last, contains("printf '%s' 'wrong'"));
+    await refuse(tester);
+    expect(backend.connectionSecrets, isEmpty, reason: 'it did not work');
+
+    await tester.enterText(field('Password or token'), 'right');
+    await press(tester, find.text('Continue'));
+    expect(ssh.docker.scripts.last, contains("image='quay.io/co/web:1.4'"));
+    ssh.docker.log!.write('@@step 1\n@@step 2\n@@step 3\n');
+    ssh.docker.end(0);
+    await arrive(tester);
+    // Saving takes a moment in between.
+    await arrive(tester);
+    expect(find.text('web runs'), findsOneWidget);
+    expect(backend.connectionSecrets, ['right']);
+    expect(backend.connections.length, 1);
+    expect(backend.connections['QUAY']!['name'], 'Company');
+    expect(find.textContaining('run Configure Jenkins again'), findsOneWidget);
+  });
+
+  testWidgets('a missing login can be added on the way', (tester) async {
+    await openDocker(tester);
+    await fillForm(tester);
+    await press(tester, find.widgetWithText(FilledButton, 'Deploy'));
+    expect(ssh.docker.scripts.single, isNot(contains('--password-stdin')));
+    await refuse(tester);
+    await tester.enterText(field('Username or robot account'), 'co+new');
+    await tester.enterText(field('Password or token'), 'right');
+    await press(tester, find.text('Continue'));
+    ssh.docker.log!.write('@@step 2\n');
+    ssh.docker.end(0);
+    await arrive(tester);
+    expect(find.text('The login is saved as "co".'), findsOneWidget);
+    expect(backend.connections['QUAY']!['details'],
+        {'address': 'quay.io', 'organisation': 'co', 'robot': 'co+new'});
+  });
+
+  testWidgets('without the right to save, a login is used once',
+      (tester) async {
+    backend.connectionsHidden = true;
+    backend.account = {
+      'plan': 'ENTERPRISE',
+      'company': 'My Company',
+      'role': 'READ_WRITE_USER',
+    };
+    await openDocker(tester);
+    await press(tester, inCard('shop', 'Update'));
+    await tapAndSettle(tester, find.widgetWithText(FilledButton, 'Update'));
+    await refuse(tester);
+    expect(find.text('Save it for next time'), findsNothing);
+    await tester.enterText(field('Username or robot account'), 'me');
+    await tester.enterText(field('Password or token'), 'mine');
+    await press(tester, find.text('Continue'));
+    expect(ssh.docker.scripts.last, contains(r'docker rename "$name" "$old"'),
+        reason: 'still an update');
+    ssh.docker.log!.write('@@step 2\n');
+    ssh.docker.end(0);
+    await arrive(tester);
+    expect(find.text('shop is updated'), findsOneWidget);
+    expect(backend.connectionSecrets, isEmpty);
+  });
+
+  testWidgets('an update uses the login of the first time', (tester) async {
+    saveQuay('a', 'Company', 'co');
+    saveQuay('b', 'Client A', 'clienta');
+    (ssh.docker.containers.first['labels'] as Map)['ai.aqvion.login'] =
+        'clienta+bot';
+    await openDocker(tester);
+    await press(tester, inCard('shop', 'Update'));
+    await tapAndSettle(tester, find.widgetWithText(FilledButton, 'Update'));
+    expect(ssh.docker.scripts.single, contains("--username 'clienta+bot'"));
+  });
+
   testWidgets('updates a container, and says why it did not work',
       (tester) async {
     await openDocker(tester);
@@ -233,7 +457,7 @@ void main() {
     await tapAndSettle(tester, find.widgetWithText(FilledButton, 'Update'));
     final script = ssh.docker.scripts.single;
     expect(script, contains("image='quay.io/co/shop:1.1'"));
-    expect(script, contains(r'-p 127.0.0.1:$port:80'));
+    expect(script, contains(r'-p 127.0.0.1:$port:$inside'));
     expect(script, contains(r'docker rename "$name" "$old"'));
     expect(script, isNot(contains('END_OF_SETTINGS')),
         reason: 'the settings from the first time stay');
@@ -258,6 +482,19 @@ void main() {
     ssh.docker.end(0);
     await arrive(tester);
     expect(find.text('web runs'), findsOneWidget);
+  });
+
+  testWidgets('opens Build from Git with this server chosen', (tester) async {
+    await openDocker(tester);
+    await press(tester, find.widgetWithText(OutlinedButton, 'Build from Git'));
+    expect(find.text('Where is the code?'), findsOneWidget);
+    expect(
+        find.descendant(
+            of: find.byType(BuildScreen),
+            matching: find.text(savedServer()['name'] as String)),
+        findsOneWidget);
+    await tapAndSettle(tester, find.text('Docker').last);
+    expect(find.byKey(const ValueKey('shop')), findsOneWidget);
   });
 
   testWidgets('leads to the installer without Docker', (tester) async {

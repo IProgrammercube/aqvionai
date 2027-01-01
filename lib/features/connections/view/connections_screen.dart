@@ -33,6 +33,10 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen> {
   /// Null is the page that configures Jenkins.
   ConnectionKind? _page = ConnectionKind.git;
 
+  /// The login whose form is open, by kind. Zero is a new one; without an
+  /// entry, the list is shown.
+  final _open = <ConnectionKind, int>{};
+
   @override
   Widget build(BuildContext context) {
     final connections = ref.watch(connectionsViewModelProvider);
@@ -72,9 +76,15 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen> {
                       excluding: page != _page,
                       child: page == null
                           ? ConfigureJenkins(
-                              onEdit: (kind) => setState(() => _page = kind),
+                              onEdit: (kind, login) => setState(() {
+                                _page = kind;
+                                // A new one that was just saved is still open.
+                                if (login != null && _open[kind] != 0) {
+                                  _open[kind] = login.id;
+                                }
+                              }),
                             )
-                          : ConnectionForm(page),
+                          : _logins(page, saved.ofKind(page)),
                     ),
                   ),
               ],
@@ -92,7 +102,7 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen> {
                       for (final page in _pages)
                         ChoiceChip(
                           avatar: Icon(
-                            saved.containsKey(page)
+                            page != null && saved.ofKind(page).isNotEmpty
                                 ? Icons.check_rounded
                                 : _icon(page),
                           ),
@@ -121,6 +131,76 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen> {
     ),
   );
 
+  /// The logins of one kind, or the form for one of them.
+  Widget _logins(ConnectionKind kind, List<SavedConnection> logins) {
+    if (kind == ConnectionKind.jenkins) {
+      final user = logins.firstOrNull;
+      return ConnectionForm(
+        kind,
+        key: ValueKey("jenkins ${_open[kind]}"),
+        saved: user,
+        onRemoved: () =>
+            setState(() => _open[kind] = (_open[kind] ?? 0) + 1),
+      );
+    }
+    // Stays open after the first one has been saved.
+    if (logins.isEmpty) _open[kind] = 0;
+    final open = _open[kind];
+    if (open != null) {
+      return ConnectionForm(
+        kind,
+        key: ValueKey((kind, open)),
+        saved: logins.where((login) => login.id == open).firstOrNull,
+        onBack:
+            logins.isEmpty ? null : () => setState(() => _open.remove(kind)),
+        onRemoved: () => setState(() => _open.remove(kind)),
+      );
+    }
+    return BillingPanel(
+      title: "${kind.label} logins",
+      children: [
+        Text(
+          kind.description,
+          style: const TextStyle(color: serversMutedText),
+        ),
+        Material(
+          color: Colors.transparent,
+          child: Column(
+            children: [
+              for (final login in logins)
+                ListTile(
+                  key: ValueKey(login.id),
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(_icon(kind)),
+                  title: Text(
+                    login.name,
+                    style: const TextStyle(
+                      color: serversText,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  subtitle: Text(
+                    login.summary,
+                    style: const TextStyle(color: serversMutedText),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => setState(() => _open[kind] = login.id),
+                ),
+            ],
+          ),
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            onPressed: () => setState(() => _open[kind] = 0),
+            icon: const Icon(Icons.add_rounded, size: 18),
+            label: Text("Add another ${kind.label} login"),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _menu(Connections saved) => TeamPanel(
     child: Material(
       color: Colors.transparent,
@@ -131,13 +211,22 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen> {
             ListTile(
               leading: Icon(_icon(page)),
               title: Text(page?.label ?? "Configure Jenkins"),
-              trailing: saved.containsKey(page)
-                  ? const Icon(
-                      Icons.check_circle_rounded,
-                      color: Color(0xFF15803D),
-                      semanticLabel: "Added",
-                    )
-                  : null,
+              trailing: switch (page == null ? 0 : saved.ofKind(page).length) {
+                0 => null,
+                1 => const Icon(
+                  Icons.check_circle_rounded,
+                  color: Color(0xFF15803D),
+                  semanticLabel: "Added",
+                ),
+                final count => Text(
+                  "$count",
+                  semanticsLabel: "$count added",
+                  style: const TextStyle(
+                    color: Color(0xFF15803D),
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              },
               selected: page == _page,
               selectedTileColor: const Color(0xFFEEF2FF),
               onTap: () => setState(() => _page = page),

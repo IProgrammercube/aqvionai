@@ -15,7 +15,8 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$SavedConnection {
 
- ConnectionKind get kind; Map<String, String> get details;/// Whether a password or token is stored.
+ int get id; ConnectionKind get kind;/// Tells apart the logins of one kind.
+ String get name; Map<String, String> get details;/// Whether a password or token is stored.
  bool get hasSecret;
 /// Create a copy of SavedConnection
 /// with the given fields replaced by the non-null parameter values.
@@ -29,16 +30,16 @@ $SavedConnectionCopyWith<SavedConnection> get copyWith => _$SavedConnectionCopyW
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is SavedConnection&&(identical(other.kind, kind) || other.kind == kind)&&const DeepCollectionEquality().equals(other.details, details)&&(identical(other.hasSecret, hasSecret) || other.hasSecret == hasSecret));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is SavedConnection&&(identical(other.id, id) || other.id == id)&&(identical(other.kind, kind) || other.kind == kind)&&(identical(other.name, name) || other.name == name)&&const DeepCollectionEquality().equals(other.details, details)&&(identical(other.hasSecret, hasSecret) || other.hasSecret == hasSecret));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,kind,const DeepCollectionEquality().hash(details),hasSecret);
+int get hashCode => Object.hash(runtimeType,id,kind,name,const DeepCollectionEquality().hash(details),hasSecret);
 
 @override
 String toString() {
-  return 'SavedConnection(kind: $kind, details: $details, hasSecret: $hasSecret)';
+  return 'SavedConnection(id: $id, kind: $kind, name: $name, details: $details, hasSecret: $hasSecret)';
 }
 
 
@@ -49,7 +50,7 @@ abstract mixin class $SavedConnectionCopyWith<$Res>  {
   factory $SavedConnectionCopyWith(SavedConnection value, $Res Function(SavedConnection) _then) = _$SavedConnectionCopyWithImpl;
 @useResult
 $Res call({
- ConnectionKind kind, Map<String, String> details, bool hasSecret
+ int id, ConnectionKind kind, String name, Map<String, String> details, bool hasSecret
 });
 
 
@@ -66,10 +67,12 @@ class _$SavedConnectionCopyWithImpl<$Res>
 
 /// Create a copy of SavedConnection
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? kind = null,Object? details = null,Object? hasSecret = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? kind = null,Object? name = null,Object? details = null,Object? hasSecret = null,}) {
   return _then(_self.copyWith(
-kind: null == kind ? _self.kind : kind // ignore: cast_nullable_to_non_nullable
-as ConnectionKind,details: null == details ? _self.details : details // ignore: cast_nullable_to_non_nullable
+id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
+as int,kind: null == kind ? _self.kind : kind // ignore: cast_nullable_to_non_nullable
+as ConnectionKind,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
+as String,details: null == details ? _self.details : details // ignore: cast_nullable_to_non_nullable
 as Map<String, String>,hasSecret: null == hasSecret ? _self.hasSecret : hasSecret // ignore: cast_nullable_to_non_nullable
 as bool,
   ));
@@ -156,10 +159,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( ConnectionKind kind,  Map<String, String> details,  bool hasSecret)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int id,  ConnectionKind kind,  String name,  Map<String, String> details,  bool hasSecret)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _SavedConnection() when $default != null:
-return $default(_that.kind,_that.details,_that.hasSecret);case _:
+return $default(_that.id,_that.kind,_that.name,_that.details,_that.hasSecret);case _:
   return orElse();
 
 }
@@ -177,10 +180,10 @@ return $default(_that.kind,_that.details,_that.hasSecret);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( ConnectionKind kind,  Map<String, String> details,  bool hasSecret)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int id,  ConnectionKind kind,  String name,  Map<String, String> details,  bool hasSecret)  $default,) {final _that = this;
 switch (_that) {
 case _SavedConnection():
-return $default(_that.kind,_that.details,_that.hasSecret);case _:
+return $default(_that.id,_that.kind,_that.name,_that.details,_that.hasSecret);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -197,10 +200,10 @@ return $default(_that.kind,_that.details,_that.hasSecret);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( ConnectionKind kind,  Map<String, String> details,  bool hasSecret)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int id,  ConnectionKind kind,  String name,  Map<String, String> details,  bool hasSecret)?  $default,) {final _that = this;
 switch (_that) {
 case _SavedConnection() when $default != null:
-return $default(_that.kind,_that.details,_that.hasSecret);case _:
+return $default(_that.id,_that.kind,_that.name,_that.details,_that.hasSecret);case _:
   return null;
 
 }
@@ -211,11 +214,14 @@ return $default(_that.kind,_that.details,_that.hasSecret);case _:
 /// @nodoc
 @JsonSerializable()
 
-class _SavedConnection implements SavedConnection {
-  const _SavedConnection({required this.kind, required final  Map<String, String> details, required this.hasSecret}): _details = details;
+class _SavedConnection extends SavedConnection {
+  const _SavedConnection({required this.id, required this.kind, required this.name, required final  Map<String, String> details, required this.hasSecret}): _details = details,super._();
   factory _SavedConnection.fromJson(Map<String, dynamic> json) => _$SavedConnectionFromJson(json);
 
+@override final  int id;
 @override final  ConnectionKind kind;
+/// Tells apart the logins of one kind.
+@override final  String name;
  final  Map<String, String> _details;
 @override Map<String, String> get details {
   if (_details is EqualUnmodifiableMapView) return _details;
@@ -239,16 +245,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _SavedConnection&&(identical(other.kind, kind) || other.kind == kind)&&const DeepCollectionEquality().equals(other._details, _details)&&(identical(other.hasSecret, hasSecret) || other.hasSecret == hasSecret));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _SavedConnection&&(identical(other.id, id) || other.id == id)&&(identical(other.kind, kind) || other.kind == kind)&&(identical(other.name, name) || other.name == name)&&const DeepCollectionEquality().equals(other._details, _details)&&(identical(other.hasSecret, hasSecret) || other.hasSecret == hasSecret));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,kind,const DeepCollectionEquality().hash(_details),hasSecret);
+int get hashCode => Object.hash(runtimeType,id,kind,name,const DeepCollectionEquality().hash(_details),hasSecret);
 
 @override
 String toString() {
-  return 'SavedConnection(kind: $kind, details: $details, hasSecret: $hasSecret)';
+  return 'SavedConnection(id: $id, kind: $kind, name: $name, details: $details, hasSecret: $hasSecret)';
 }
 
 
@@ -259,7 +265,7 @@ abstract mixin class _$SavedConnectionCopyWith<$Res> implements $SavedConnection
   factory _$SavedConnectionCopyWith(_SavedConnection value, $Res Function(_SavedConnection) _then) = __$SavedConnectionCopyWithImpl;
 @override @useResult
 $Res call({
- ConnectionKind kind, Map<String, String> details, bool hasSecret
+ int id, ConnectionKind kind, String name, Map<String, String> details, bool hasSecret
 });
 
 
@@ -276,10 +282,12 @@ class __$SavedConnectionCopyWithImpl<$Res>
 
 /// Create a copy of SavedConnection
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? kind = null,Object? details = null,Object? hasSecret = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? kind = null,Object? name = null,Object? details = null,Object? hasSecret = null,}) {
   return _then(_SavedConnection(
-kind: null == kind ? _self.kind : kind // ignore: cast_nullable_to_non_nullable
-as ConnectionKind,details: null == details ? _self._details : details // ignore: cast_nullable_to_non_nullable
+id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
+as int,kind: null == kind ? _self.kind : kind // ignore: cast_nullable_to_non_nullable
+as ConnectionKind,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
+as String,details: null == details ? _self._details : details // ignore: cast_nullable_to_non_nullable
 as Map<String, String>,hasSecret: null == hasSecret ? _self.hasSecret : hasSecret // ignore: cast_nullable_to_non_nullable
 as bool,
   ));

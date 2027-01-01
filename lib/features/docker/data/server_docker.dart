@@ -49,10 +49,10 @@ ids=\$(docker ps -aq --no-trunc 2>&1) || {
   exit 0
 }
 echo "@now \$(date +%s)"
-echo "@containers"
+echo "@containers \$(echo "\$ids" | grep -c .)"
 [ -z "\$ids" ] || docker container inspect --format ${shellQuote(_format)} \$ids
 for id in \$(docker ps -aq --no-trunc --filter status=restarting --filter status=exited | head -n 20); do
-  echo "@last \$id \$(docker logs --tail 10 "\$id" 2>&1 | grep -v '^[[:space:]]*\$' | tail -n 1 | cut -c1-300)"
+  echo "@last \$id \$(docker logs --tail 10 "\$id" 2>&1 | grep -v '^[[:space:]]*\$' | tail -n 1 | tr -d '\\r' | cut -c1-300)"
 done
 echo "@images \$(docker image ls -q --no-trunc | sort -u | wc -l)"
 echo "@stats"
@@ -63,12 +63,26 @@ echo "@stats"
     final root = _root ??= await RootShell.of(_connection);
     final result = await _connection
         .run(root.wrap('$_readScript${_jobs.reportScript}\ntrue'));
-    final reading = _parse(result.output);
-    if (reading.issue == null &&
-        reading.containers.isEmpty &&
-        result.errors.trim().isNotEmpty) {
-      throw SshException('The containers could not be read. Docker says: '
-          '${cleanServerText(result.errors.trim().split('\n').first)}');
+    final DockerReading reading;
+    try {
+      reading = _parse(result.output);
+    } catch (_) {
+      // Otherwise the page would keep its old list without a word.
+      throw const SshException('The containers could not be read, as Docker\'s '
+          'answer has an unknown form.');
+    }
+    if (reading.issue == null && reading.containers.isEmpty) {
+      final said = cleanServerText(result.errors.trim().split('\n').first);
+      final count =
+          RegExp(r'^@containers (\d+)', multiLine: true).firstMatch(result.output);
+      if (said.isNotEmpty) {
+        throw SshException(
+            'The containers could not be read. Docker says: $said');
+      }
+      if (count != null && count[1] != '0') {
+        throw SshException('This server has ${count[1]} containers, but Docker '
+            'did not describe them.');
+      }
     }
     return reading;
   }
@@ -172,6 +186,7 @@ echo "@stats"
       cpu: state.isActive ? usage?.$1 : null,
       memory: state.isActive ? usage?.$2 : null,
       publishing: decodePublishing(labels?[deployLabel] as String?),
+      registryUser: labels?[loginLabel] as String?,
     );
   }
 

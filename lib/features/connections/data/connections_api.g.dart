@@ -52,8 +52,9 @@ class _ConnectionsApi implements ConnectionsApi {
   }
 
   @override
-  Future<SavedConnection> save(
+  Future<SavedConnection> add(
     String kind,
+    String name,
     Map<String, String> details,
     String? secret,
   ) async {
@@ -61,10 +62,10 @@ class _ConnectionsApi implements ConnectionsApi {
     final queryParameters = <String, dynamic>{};
     queryParameters.removeWhere((k, v) => v == null);
     final _headers = <String, dynamic>{};
-    final _data = {'details': details, 'secret': secret};
+    final _data = {'name': name, 'details': details, 'secret': secret};
     _data.removeWhere((k, v) => v == null);
     final _options = _setStreamType<SavedConnection>(
-      Options(method: 'PUT', headers: _headers, extra: _extra)
+      Options(method: 'POST', headers: _headers, extra: _extra)
           .compose(
             _dio.options,
             '/api/v1/connections/${kind}',
@@ -85,7 +86,42 @@ class _ConnectionsApi implements ConnectionsApi {
   }
 
   @override
-  Future<Map<String, String>> secret(String kind) async {
+  Future<SavedConnection> change(
+    String kind,
+    int id,
+    String name,
+    Map<String, String> details,
+    String? secret,
+  ) async {
+    final _extra = <String, dynamic>{};
+    final queryParameters = <String, dynamic>{};
+    queryParameters.removeWhere((k, v) => v == null);
+    final _headers = <String, dynamic>{};
+    final _data = {'name': name, 'details': details, 'secret': secret};
+    _data.removeWhere((k, v) => v == null);
+    final _options = _setStreamType<SavedConnection>(
+      Options(method: 'PUT', headers: _headers, extra: _extra)
+          .compose(
+            _dio.options,
+            '/api/v1/connections/${kind}/${id}',
+            queryParameters: queryParameters,
+            data: _data,
+          )
+          .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
+    );
+    final _result = await _dio.fetch<Map<String, dynamic>>(_options);
+    late SavedConnection _value;
+    try {
+      _value = SavedConnection.fromJson(_result.data!);
+    } on Object catch (e, s) {
+      errorLogger?.logError(e, s, _options, response: _result);
+      rethrow;
+    }
+    return _value;
+  }
+
+  @override
+  Future<Map<String, String>> secret(String kind, int id) async {
     final _extra = <String, dynamic>{};
     final queryParameters = <String, dynamic>{};
     final _headers = <String, dynamic>{};
@@ -94,7 +130,7 @@ class _ConnectionsApi implements ConnectionsApi {
       Options(method: 'GET', headers: _headers, extra: _extra)
           .compose(
             _dio.options,
-            '/api/v1/connections/${kind}/secret',
+            '/api/v1/connections/${kind}/${id}/secret',
             queryParameters: queryParameters,
             data: _data,
           )
@@ -112,7 +148,7 @@ class _ConnectionsApi implements ConnectionsApi {
   }
 
   @override
-  Future<void> delete(String kind) async {
+  Future<void> delete(String kind, int id) async {
     final _extra = <String, dynamic>{};
     final queryParameters = <String, dynamic>{};
     final _headers = <String, dynamic>{};
@@ -121,7 +157,7 @@ class _ConnectionsApi implements ConnectionsApi {
       Options(method: 'DELETE', headers: _headers, extra: _extra)
           .compose(
             _dio.options,
-            '/api/v1/connections/${kind}',
+            '/api/v1/connections/${kind}/${id}',
             queryParameters: queryParameters,
             data: _data,
           )
@@ -133,6 +169,7 @@ class _ConnectionsApi implements ConnectionsApi {
   @override
   Future<ConnectionTest> test(
     String kind,
+    int? id,
     Map<String, String> details,
     String? secret,
   ) async {
@@ -140,7 +177,7 @@ class _ConnectionsApi implements ConnectionsApi {
     final queryParameters = <String, dynamic>{};
     queryParameters.removeWhere((k, v) => v == null);
     final _headers = <String, dynamic>{};
-    final _data = {'details': details, 'secret': secret};
+    final _data = {'id': id, 'details': details, 'secret': secret};
     _data.removeWhere((k, v) => v == null);
     final _options = _setStreamType<ConnectionTest>(
       Options(method: 'POST', headers: _headers, extra: _extra)

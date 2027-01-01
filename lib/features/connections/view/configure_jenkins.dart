@@ -22,20 +22,22 @@ import 'package:aqvionai/features/servers/view_model/server_list_view_model.dart
 class ConfigureJenkins extends ConsumerStatefulWidget {
   const ConfigureJenkins({super.key, required this.onEdit});
 
-  final ValueChanged<ConnectionKind> onEdit;
+  /// Opens the form of a login, or of a new one.
+  final void Function(ConnectionKind kind, SavedConnection? login) onEdit;
 
   @override
   ConsumerState<ConfigureJenkins> createState() => _ConfigureJenkinsState();
 }
 
 class _ConfigureJenkinsState extends ConsumerState<ConfigureJenkins> {
-  final _leftOut = <ConnectionKind>{};
+  /// The logins that Jenkins does not get, by their number.
+  final _leftOut = <int>{};
   int? _serverId;
   String? _error;
 
   /// The server of the current or last setup, and what it gets.
   SavedServer? _server;
-  List<ConnectionKind> _kinds = const [];
+  List<SavedConnection> _chosen = const [];
 
   /// Whether only the password of the Jenkins user is to change.
   bool _isPasswordOnly = false;
@@ -51,13 +53,13 @@ class _ConfigureJenkinsState extends ConsumerState<ConfigureJenkins> {
           SavedServer server) =>
       installerViewModelProvider(-1 - server.id!);
 
-  Future<void> _start(List<ConnectionKind> chosen, SavedServer? server,
+  Future<void> _start(List<SavedConnection> chosen, SavedServer? server,
       {bool isPasswordOnly = false}) async {
     final hasUser = ref
             .read(connectionsViewModelProvider)
             .value
-            ?.containsKey(ConnectionKind.jenkins) ??
-        false;
+            ?.jenkinsUser !=
+        null;
     setState(() => _error = server == null
         ? "Choose a server first"
         : isPasswordOnly && !hasUser
@@ -68,7 +70,7 @@ class _ConfigureJenkinsState extends ConsumerState<ConfigureJenkins> {
     if (_error != null) return;
     setState(() {
       _server = server;
-      _kinds = chosen;
+      _chosen = chosen;
       _isPasswordOnly = isPasswordOnly;
       _isWaiting = true;
     });
@@ -123,12 +125,7 @@ class _ConfigureJenkinsState extends ConsumerState<ConfigureJenkins> {
       barrierDismissible: false,
       builder: (_) => _ConfirmDialog(
         serverName: server.name,
-        kinds: _kinds,
-        user: _kinds.contains(ConnectionKind.jenkins)
-            ? ref
-                .read(connectionsViewModelProvider)
-                .value![ConnectionKind.jenkins]
-            : null,
+        chosen: _chosen,
         password: password,
       ),
     );
@@ -136,7 +133,7 @@ class _ConfigureJenkinsState extends ConsumerState<ConfigureJenkins> {
     return _try(() async {
       final setup = await ref
           .read(connectionsViewModelProvider.notifier)
-          .jenkinsSetup(server.host, _kinds, password);
+          .jenkinsSetup(server.host, _chosen, password);
       if (!mounted) return;
       await ref.read(_provider(server).notifier).configureJenkins(setup);
     });
@@ -146,7 +143,8 @@ class _ConfigureJenkinsState extends ConsumerState<ConfigureJenkins> {
   Future<String?> _updatePassword(SavedServer server) async {
     final user = ref
         .read(connectionsViewModelProvider)
-        .value?[ConnectionKind.jenkins];
+        .value
+        ?.jenkinsUser;
     if (user == null) return "Add the Jenkins user first";
     final name = user.details['username']!;
     final password = await showDialog<String>(
@@ -161,7 +159,7 @@ class _ConfigureJenkinsState extends ConsumerState<ConfigureJenkins> {
       if (user.hasSecret) {
         await ref
             .read(connectionsViewModelProvider.notifier)
-            .save(ConnectionKind.jenkins, user.details, password);
+            .save(user.kind, user.id, user.name, user.details, password);
         if (!mounted) return;
       }
       await ref
@@ -205,7 +203,7 @@ class _ConfigureJenkinsState extends ConsumerState<ConfigureJenkins> {
 
   @override
   Widget build(BuildContext context) {
-    final saved = ref.watch(connectionsViewModelProvider).value ?? const {};
+    final saved = ref.watch(connectionsViewModelProvider).value ?? const [];
     final list = ref.watch(serverListViewModelProvider);
     final servers = {
       for (final server in list.value ?? const <SavedServer>[])
@@ -213,7 +211,8 @@ class _ConfigureJenkinsState extends ConsumerState<ConfigureJenkins> {
     };
     final chosen = [
       for (final kind in ConnectionKind.values)
-        if (saved.containsKey(kind) && !_leftOut.contains(kind)) kind,
+        for (final login in saved.ofKind(kind))
+          if (!_leftOut.contains(login.id)) login,
     ];
     final current = _server;
     final state = current == null ? null : ref.watch(_provider(current));
@@ -269,31 +268,41 @@ class _ConfigureJenkinsState extends ConsumerState<ConfigureJenkins> {
             Material(
               color: Colors.transparent,
               child: Column(children: [
-                for (final kind in ConnectionKind.values)
+                for (final (kind, login) in [
+                  for (final kind in ConnectionKind.values)
+                    if (saved.ofKind(kind) case final logins
+                        when logins.isNotEmpty)
+                      for (final login in logins) (kind, login)
+                    else
+                      (kind, null),
+                ])
                   CheckboxListTile(
-                    value: chosen.contains(kind),
-                    onChanged: saved.containsKey(kind) && !isBusy
+                    value: chosen.contains(login),
+                    onChanged: login != null && !isBusy
                         ? (value) => setState(() {
                               _error = null;
                               value!
-                                  ? _leftOut.remove(kind)
-                                  : _leftOut.add(kind);
+                                  ? _leftOut.remove(login.id)
+                                  : _leftOut.add(login.id);
                             })
                         : null,
                     controlAffinity: ListTileControlAffinity.leading,
                     contentPadding: EdgeInsets.zero,
-                    title: Text(kind.label,
+                    title: Text(_title(kind, login),
                         style: const TextStyle(
                             color: serversText, fontWeight: FontWeight.w600)),
                     subtitle: Text(
-                        saved.containsKey(kind)
-                            ? kind.forJenkins
-                            : "Not added yet",
+                        login == null
+                            ? "Not added yet"
+                            : kind == ConnectionKind.jenkins
+                                ? kind.forJenkins
+                                : "${kind.forJenkins}. In Jenkins: "
+                                    "${saved.jenkinsId(login)}",
                         style: const TextStyle(
                             color: serversMutedText, fontSize: 13)),
                     secondary: TextButton(
-                      onPressed: () => widget.onEdit(kind),
-                      child: Text(saved.containsKey(kind) ? "Edit" : "Add"),
+                      onPressed: () => widget.onEdit(kind, login),
+                      child: Text(login == null ? "Add" : "Edit"),
                     ),
                   ),
               ]),
@@ -378,25 +387,28 @@ class _ConfigureJenkinsState extends ConsumerState<ConfigureJenkins> {
   }
 }
 
+/// Names the kind too, unless the login is called like it.
+String _title(ConnectionKind kind, SavedConnection? login) =>
+    login == null || login.name == kind.label
+        ? kind.label
+        : "${kind.label}: ${login.name}";
+
 /// Says what will happen, and shows a new password while it can be copied.
 class _ConfirmDialog extends StatelessWidget {
   const _ConfirmDialog({
     required this.serverName,
-    required this.kinds,
-    required this.user,
+    required this.chosen,
     required this.password,
   });
 
   final String serverName;
-  final List<ConnectionKind> kinds;
-
-  /// The desired Jenkins user, if chosen.
-  final SavedConnection? user;
+  final List<SavedConnection> chosen;
   final String password;
 
   @override
   Widget build(BuildContext context) {
-    final user = this.user;
+    final user = chosen.jenkinsUser;
+    final code = chosen.ofKind(ConnectionKind.git);
     return AlertDialog(
       backgroundColor: Colors.white,
       title: Text("Set up Jenkins on $serverName?"),
@@ -409,8 +421,10 @@ class _ConfirmDialog extends StatelessWidget {
             children: [
               Text(
                 "It gets:\n${[
-                  for (final kind in kinds) "•  ${kind.label}: ${kind.forJenkins}",
-                ].join("\n")}",
+                  for (final login in chosen)
+                    "•  ${_title(login.kind, login)}: ${login.kind.forJenkins}",
+                ].join("\n")}${code.length > 1 ? "\n\nThe first job uses "
+                    "${code.first.name}." : ""}",
                 style: const TextStyle(color: serversText, height: 1.5),
               ),
               const Text(

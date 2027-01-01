@@ -84,6 +84,7 @@ ${jsonEncode({
                     'name': _jobName(repository.address),
                     'address': repository.address,
                     'branch': repository.branch,
+                    'login': repository.login,
                   },
           })}
 END
@@ -361,7 +362,7 @@ try {
     stages {
         stage('Get the code') {
             steps {
-                git url: ${quote(setup.job.address)}, branch: ${quote(setup.job.branch)}, credentialsId: 'git-login'
+                git url: ${quote(setup.job.address)}, branch: ${quote(setup.job.branch)}, credentialsId: ${quote(setup.job.login)}
             }
         }
         stage('Show the files') {

@@ -5,11 +5,14 @@ import 'package:aqvionai/core/ssh/connection_status.dart';
 import 'package:aqvionai/core/ssh/ssh_service.dart';
 import 'package:aqvionai/core/widgets/connection_widgets.dart';
 import 'package:aqvionai/core/widgets/messages.dart';
+import 'package:aqvionai/features/connections/view_model/connections_view_model.dart';
 import 'package:aqvionai/features/docker/model/container.dart';
+import 'package:aqvionai/features/docker/model/login_choice.dart';
 import 'package:aqvionai/features/docker/view/container_list.dart';
 import 'package:aqvionai/features/docker/view/container_log_screen.dart';
 import 'package:aqvionai/features/docker/view/deploy_form.dart';
 import 'package:aqvionai/features/docker/view/deploy_progress.dart';
+import 'package:aqvionai/features/docker/view_model/deploy_draft.dart';
 import 'package:aqvionai/features/docker/view_model/docker_view_model.dart';
 import 'package:aqvionai/features/files/view/file_dialogs.dart';
 import 'package:aqvionai/features/files/view/file_table.dart';
@@ -77,9 +80,12 @@ class _DockerTabState extends ConsumerState<DockerTab> {
               id: (tabId: widget.tabId, containerId: container.id),
               name: container.name)));
 
-  Future<bool> _deploy(Deployment deployment) async {
+  Future<bool> _deploy(Deployment deployment, [LoginChoice? choice]) =>
+      _start(() => _viewModel.deploy(deployment, choice: choice));
+
+  Future<bool> _start(Future<void> Function() action) async {
     try {
-      await _viewModel.deploy(deployment);
+      await action();
       // Its progress is at the top.
       if (mounted && _scroll.hasClients) _scroll.jumpTo(0);
       return true;
@@ -89,14 +95,15 @@ class _DockerTabState extends ConsumerState<DockerTab> {
     }
   }
 
-  Future<void> _showDeployDialog() => _ask<void>(Builder(
+  Future<void> _showDeployDialog([DeployDraft? draft]) => _ask<void>(Builder(
         builder: (dialogContext) => Dialog(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(20),
             child: DeployForm(
               isEnabled: true,
-              onDeploy: (deployment) async {
-                final started = await _deploy(deployment);
+              draft: draft,
+              onDeploy: (deployment, choice) async {
+                final started = await _deploy(deployment, choice);
                 if (started && dialogContext.mounted) {
                   Navigator.pop(dialogContext);
                 }
@@ -107,23 +114,99 @@ class _DockerTabState extends ConsumerState<DockerTab> {
         ),
       ));
 
-  Future<void> _update(DockerContainer container) async {
-    final choice = await _ask<({String version, bool isPublic})>(
-        UpdateDialog(container: container));
+  bool _takesDraft = false;
+
+  /// Asks where to run an image that was just built, once the server is ready.
+  void _takeDraft() {
+    final draft = ref.read(deployDraftProvider);
+    final state = ref.read(_provider);
+    final reading = state.reading;
+    if (draft == null ||
+        draft.serverId != widget.server.id ||
+        _takesDraft ||
+        state.status != ConnectionStatus.connected ||
+        reading == null ||
+        reading.issue != null ||
+        !state.canDeploy ||
+        state.isDeploying) {
+      return;
+    }
+    _takesDraft = true;
+    // A provider can't be changed while the screen is being built.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      _takesDraft = false;
+      if (!mounted || ref.read(deployDraftProvider) != draft) return;
+      ref.read(deployDraftProvider.notifier).clear();
+      final earlier = reading.containers
+          .where((c) => c.image == draft.image && c.publishing != null)
+          .firstOrNull;
+      if (earlier != null) {
+        // Replaces what runs, so the user is asked, unless they were already.
+        if (draft.updates == earlier.name) {
+          await _startUpdate(earlier, draft.version,
+              earlier.publishing!.isPublic, _loginOf(draft));
+        } else {
+          await _update(earlier, version: draft.version);
+        }
+      } else if (draft.target case final target?) {
+        await _deployDraft(draft, target);
+      } else {
+        await _showDeployDialog(draft);
+      }
+    });
+  }
+
+  LoginChoice? _loginOf(DeployDraft draft) {
+    final username = draft.username;
+    final login = username == null
+        ? null
+        : ref
+            .read(connectionsViewModelProvider)
+            .value
+            ?.withUser(registryOf(draft.image), username);
+    return login == null ? null : SavedLogin(login);
+  }
+
+  Future<void> _deployDraft(DeployDraft draft, DeployTarget target) async {
+    await _deploy(
+      Deployment(
+        name: draft.name,
+        image: draft.image,
+        version: draft.version,
+        publishing: (
+          port: target.port,
+          containerPort: draft.containerPort,
+          isPublic: target.isPublic,
+          dataFolder: null,
+        ),
+      ),
+      _loginOf(draft),
+    );
+  }
+
+  Future<void> _update(DockerContainer container, {String? version}) async {
+    final choice = await _ask<({String version, bool isPublic, LoginChoice login})>(
+        UpdateDialog(container: container, version: version));
     if (choice == null || !mounted) return;
+    await _startUpdate(
+        container, choice.version, choice.isPublic, choice.login);
+  }
+
+  Future<void> _startUpdate(DockerContainer container, String version,
+      bool isPublic, LoginChoice? login) async {
     final earlier = container.publishing!;
     await _deploy(Deployment(
       name: container.name,
       image: container.image,
-      version: choice.version,
+      version: version,
       publishing: (
         port: earlier.port,
         containerPort: earlier.containerPort,
-        isPublic: choice.isPublic,
+        isPublic: isPublic,
         dataFolder: earlier.dataFolder,
       ),
       isUpdate: true,
-    ));
+    ), login);
   }
 
   Future<void> _control(
@@ -141,7 +224,7 @@ class _DockerTabState extends ConsumerState<DockerTab> {
           '$name is not available for a moment while it restarts.'
         ),
       ContainerAction.remove => (
-          'Remove',
+          'Delete',
           keepsData
               ? 'The container is deleted. The files in its data folder and '
                   'its image stay on the server.'
@@ -171,7 +254,7 @@ class _DockerTabState extends ConsumerState<DockerTab> {
             ContainerAction.start => '$name was started.',
             ContainerAction.stop => '$name was stopped.',
             ContainerAction.restart => '$name was restarted.',
-            ContainerAction.remove => '$name was removed.',
+            ContainerAction.remove => '$name was deleted.',
           })));
       } else if (now != null) {
         _showError('$name does not run. Its log shows why.');
@@ -181,9 +264,45 @@ class _DockerTabState extends ConsumerState<DockerTab> {
     }
   }
 
+  Future<void> _deleteAll(List<DockerContainer> stopped) async {
+    final keepsData = stopped.any((c) => c.publishing?.dataFolder != null);
+    final confirmed = await _ask<bool>(DeleteDialog(
+      title: 'Delete ${stopped.length} stopped containers?',
+      details: '${stopped.map((c) => c.name).join(', ')}\n\n'
+          'They are deleted, with files that were changed only inside them. '
+          'This can\'t be undone. Their images stay on the server'
+          '${keepsData ? ', and so do the files in their data folders' : ''}.',
+      action: 'Delete all',
+    ));
+    if (confirmed != true || !mounted) return;
+    var count = 0;
+    final problems = <String>[];
+    for (final container in stopped) {
+      try {
+        // Docker refuses one that was started meanwhile.
+        final now =
+            await _viewModel.control(container, ContainerAction.remove);
+        if (now == null) count++;
+      } on SshException catch (e) {
+        problems.add('${container.name}: ${e.message}');
+      }
+      if (!mounted) return;
+    }
+    if (problems.isNotEmpty) {
+      return _showError('$count of ${stopped.length} were deleted. '
+          '${problems.join(' ')}');
+    }
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+          SnackBar(content: Text('$count containers were deleted.')));
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(_provider);
+    ref.watch(deployDraftProvider);
+    _takeDraft();
     ref.listen(_provider.select((s) => s.changedFingerprint),
         (_, fingerprint) {
       if (fingerprint != null) _askAboutChangedIdentity(fingerprint);
@@ -208,7 +327,11 @@ class _DockerTabState extends ConsumerState<DockerTab> {
       final lists = [
         if (state.job case final job?)
           DeployProgress(
-              job: job, isConnected: isConnected, onClose: _viewModel.closeJob),
+              job: job,
+              isConnected: isConnected,
+              onClose: _viewModel.closeJob,
+              onLogin: (choice) =>
+                  _start(() => _viewModel.continueWith(choice))),
         if (hasDocker) ..._containers(state, reading.containers, isConnected),
       ];
       return ListView(
@@ -222,7 +345,7 @@ class _DockerTabState extends ConsumerState<DockerTab> {
           ],
           _heading(state, isConnected,
               onDeploy: hasDocker && !isWide && state.canDeploy
-                  ? (canDeploy ? _showDeployDialog : null, true)
+                  ? (canDeploy ? () => _showDeployDialog() : null, true)
                   : (null, false)),
           const SizedBox(height: 16),
           if (reading == null) ...[
@@ -269,10 +392,12 @@ class _DockerTabState extends ConsumerState<DockerTab> {
   List<Widget> _containers(
       DockerState state, List<DockerContainer> containers, bool isConnected) {
     ContainerSection section(
-            String title, String empty, Iterable<DockerContainer> shown) =>
+            String title, String empty, Iterable<DockerContainer> shown,
+            [Widget? action]) =>
         ContainerSection(
           title: title,
           empty: empty,
+          action: action,
           rows: [
             for (final container in shown)
               ContainerRow(
@@ -281,30 +406,51 @@ class _DockerTabState extends ConsumerState<DockerTab> {
                 isBusy: state.busy.contains(container.name),
                 isEnabled: isConnected,
                 canUpdate: state.canDeploy && !state.isDeploying,
+                // An update sets the earlier container aside, stopped.
+                canDelete: !state.isDeploying,
                 onLog: () => _openLog(container),
                 onUpdate: () => _update(container),
                 onControl: (action) => _control(container, action),
               ),
           ],
         );
+    final stopped = [for (final c in containers) if (c.state.isAtRest) c];
+    final deletable = [for (final c in stopped) if (c.state.canBeDeleted) c];
     return [
       section(
           'Not working',
           containers.isEmpty ? 'Nothing here yet.' : 'Everything works.',
-          containers.where((c) => !c.state.isWorking)),
+          containers.where((c) => !c.state.isWorking && !c.state.isAtRest)),
       section(
           'Running',
           containers.isEmpty
               ? 'No containers yet. Use Deploy to run the first one.'
               : 'Nothing runs.',
           containers.where((c) => c.state.isWorking)),
+      if (stopped.isNotEmpty)
+        section(
+          'Stopped',
+          '',
+          stopped,
+          deletable.length < 2 || state.isDeploying
+              ? null
+              : TextButton.icon(
+                  style: TextButton.styleFrom(foregroundColor: filesRed),
+                  onPressed: isConnected && state.busy.isEmpty
+                      ? () => _deleteAll(deletable)
+                      : null,
+                  icon: const Icon(Icons.delete_sweep_outlined, size: 20),
+                  label: const Text('Delete all stopped'),
+                ),
+        ),
     ];
   }
 
   Widget _figures(
       DockerState state, List<DockerContainer> containers, int images) {
     final working = containers.where((c) => c.state.isWorking).length;
-    final others = containers.length - working;
+    final stopped = containers.where((c) => c.state.isAtRest).length;
+    final others = containers.length - working - stopped;
     return Wrap(
       spacing: 12,
       runSpacing: 12,
@@ -312,6 +458,7 @@ class _DockerTabState extends ConsumerState<DockerTab> {
         for (final (label, value, color) in [
           ('Running', '$working', installerGreen),
           ('Not working', '$others', others == 0 ? null : filesRed),
+          ('Stopped', '$stopped', null),
           ('Images', '$images', null),
           (
             'Disk used',
@@ -428,6 +575,13 @@ class _DockerTabState extends ConsumerState<DockerTab> {
                 icon: const Icon(Icons.refresh_rounded, size: 19),
                 label: const Text('Refresh'),
                 onPressed: isConnected ? _viewModel.refresh : null,
+              ),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.build_outlined, size: 18),
+                label: const Text('Build from Git'),
+                onPressed: () => ref
+                    .read(workspaceProvider.notifier)
+                    .open(WorkKind.build, server: widget.server),
               ),
               if (onDeploy.$2)
                 FilledButton.icon(

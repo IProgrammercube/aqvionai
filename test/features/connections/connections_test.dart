@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:aqvionai/features/connections/model/connection.dart';
 import 'package:aqvionai/features/connections/view/connections_screen.dart';
+import 'package:aqvionai/features/connections/view_model/connections_view_model.dart';
 import 'package:aqvionai/features/dashboard/view/dashboard_screen.dart';
 
 import '../../support/test_app.dart';
@@ -94,6 +95,7 @@ void main() {
       'hasSecret': true,
     };
     await showSettled(tester, const ConnectionsScreen());
+    await tapText(tester, 'https://gitlab.com/a/b.git, dev');
     expect(find.text('https://gitlab.com/a/b.git'), findsOneWidget);
     expect(find.text('GitLab'), findsOneWidget);
 
@@ -126,6 +128,75 @@ void main() {
     expect(backend.connections, isEmpty);
     expect(find.text('bot'), findsNothing);
     expect(find.text('Add Git'), findsOneWidget);
+  });
+
+  testWidgets('several logins of one tool are kept apart', (tester) async {
+    useScreenSize(tester, const Size(1248, 1400));
+    await showSettled(tester, const ConnectionsScreen());
+    await tapText(tester, 'Quay');
+    Future<void> add(String name, String organisation) async {
+      await tester.enterText(field('Name'), name);
+      await tester.enterText(
+          field('Organisation or username'), organisation);
+      await tester.enterText(field('Robot account'), '$organisation+ci');
+      await tester.enterText(field('Robot token'), 'token $organisation');
+      await tapText(tester, 'Save');
+      expect(find.text('$name is saved.'), findsOneWidget);
+      await tapText(tester, 'All Quay logins');
+    }
+
+    await add('Company', 'co');
+    await tapText(tester, 'Add another Quay login');
+    await tester.enterText(field('Name'), 'company');
+    await tapText(tester, 'Save');
+    expect(find.text('Another login already has this name'), findsOneWidget);
+    await add('Client A', 'clienta');
+    expect(find.text('Company'), findsOneWidget);
+    expect(find.text('clienta+ci, quay.io'), findsOneWidget);
+    expect(backend.connectionSecrets, ['token co', 'token clienta']);
+
+    // Changing one leaves the other as it is.
+    await tapText(tester, 'Client A');
+    await tester.enterText(field('Name'), 'Client B');
+    await tapText(tester, 'Test connection');
+    expect(backend.testedConnections.single['id'], 2);
+    await tapText(tester, 'Save');
+    await tapText(tester, 'All Quay logins');
+    expect([for (final c in backend.connections.values) c['name']],
+        ['Company', 'Client B']);
+
+    // Jenkins gets those that are ticked, each with its own name.
+    ssh.installer.installed['jenkins'] = ('2.580.3', 'jenkins');
+    await tapText(tester, 'Configure Jenkins');
+    expect(find.textContaining('In Jenkins: quay-client-b'), findsOneWidget);
+    await chooseServer(tester);
+    await tapText(tester, 'Configure Jenkins');
+    await tester.tap(find.text('Set up Jenkins'));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    final sent = jsonDecode(LineSplitter.split(ssh.installer.scripts.single)
+        .firstWhere((line) => line.startsWith('{"url"'))) as Map;
+    expect([for (final login in sent['logins'] as List) login['id']],
+        ['quay-company', 'quay-client-b']);
+    expect(sent['variables'], {
+      'QUAY_REGISTRY': 'quay.io',
+      'QUAY_NAMESPACE': 'co',
+      'QUAY_REGISTRY_CLIENT_B': 'quay.io',
+      'QUAY_NAMESPACE_CLIENT_B': 'clienta',
+    });
+  });
+
+  test('each login has its own name in Jenkins', () {
+    SavedConnection login(int id, String name) => SavedConnection(
+        id: id,
+        kind: ConnectionKind.git,
+        name: name,
+        details: const {},
+        hasSecret: true);
+    final logins = [login(4, 'Git'), login(5, 'A b'), login(6, 'A-B'), login(7, '你')];
+    expect([for (final l in logins) logins.jenkinsId(l)],
+        ['git-login', 'git-a-b', 'git-a-b-6', 'git-7']);
   });
 
   testWidgets('a robot account of Quay is tested', (tester) async {
@@ -218,6 +289,7 @@ void main() {
       'name': 'shop',
       'address': 'https://github.com/a/shop.git',
       'branch': 'dev',
+      'login': 'git-login',
     });
     expect(find.text('Configuring Jenkins'), findsOneWidget);
     expect(find.text(password), findsNothing);

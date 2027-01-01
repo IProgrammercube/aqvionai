@@ -308,6 +308,8 @@ class InstallerViewModel extends Notifier<InstallerState> {
         switch (event) {
           case JobStep(:final index):
             step = index;
+          case JobCommand():
+            break;
           case JobOutput(:final line):
             lines.add(line);
             if (lines.length > _maxLines) lines.removeAt(0);

@@ -13,6 +13,11 @@ enum ContainerState {
 
   bool get isWorking => this == running;
 
+  /// Whether someone has stopped or paused it, so nothing is wrong.
+  bool get isAtRest => this == stopped || this == paused;
+
+  bool get canBeDeleted => this == stopped || this == failed;
+
   /// Whether its program runs, however well.
   bool get isActive => this == running || this == unhealthy || this == restarting;
 }
@@ -60,6 +65,9 @@ typedef DockerContainer = ({
 
   /// Null if it was not started by this app.
   Publishing? publishing,
+
+  /// Whose login this app used to download its image. Null for none.
+  String? registryUser,
 });
 
 enum ContainerAction { start, stop, restart, remove }
@@ -103,6 +111,13 @@ String registryOf(String image) {
 }
 
 const dockerHub = 'docker.io';
+
+/// The organisation or user that [image] belongs to. Empty for `nginx`.
+String namespaceOf(String image) {
+  final parts = image.split('/');
+  if (registryOf(image) == parts.first) parts.removeAt(0);
+  return parts.length < 2 ? '' : parts.first;
+}
 
 String? containerNameProblem(String value) =>
     RegExp(r'^[A-Za-z0-9][A-Za-z0-9_.-]{1,62}$').hasMatch(value)

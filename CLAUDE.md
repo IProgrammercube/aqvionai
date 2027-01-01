@@ -61,6 +61,7 @@ lib/
     access/                 requests of users for access to servers, bell and approval
     connections/            Git, JFrog, registries and Jenkins user for configuring Jenkins
     docker/                 containers of a server and Simple Deploy
+    build/                  Build from Git: checks code, builds, tests and pushes an image
     billing/                plan and payment: Plan & Billing, reminder on the dashboard
     team/                   users and roles of an organisation
     profile/                profile of the signed-in user, with subscription and payment history
@@ -69,7 +70,7 @@ lib/
       data/                 Retrofit API and repository
       view_model/           Riverpod view models with Freezed state
       view/                 screens and widgets
-docs/                       project documentation PDF (a snapshot, not updated automatically), study notes for the owner
+docs/                       project documentation PDF (a snapshot, not updated automatically), study notes and demo notes for the owner
 test/
   features/<feature>/       tests by feature
   support/test_app.dart     fake backend, storage and SSH
@@ -112,14 +113,15 @@ Flow: Splash -> Login -> Dashboard -> Terminal / File Manager / Server Activity 
 | Server Activity | Built, awaiting owner confirmation | Choose a server, then see it live in tabs: CPU (also per core), memory, swap, disks, network and disk speed, charts of the last 5 minutes, and processes with sort, search, Stop and Force stop. Can be paused; updates every 2, 5 or 10 seconds. |
 | Services & Logs | Done | Owner confirmed on the AWS server, which runs Red Hat Enterprise Linux 9 (2026-12-29). Choose a server, then see its services in tabs, failed ones first, updated every 5 seconds: filter, search, start, stop and restart. Live log of each service or the whole server, with search, errors only, copy and download, and the own log files of nginx, Apache, MySQL, MariaDB and Redis |
 | Package Installer | Built, awaiting owner confirmation | Choose a server, then install or uninstall Docker, Podman, Java, Jenkins, Node.js, Git, Nginx, MariaDB, PostgreSQL and Redis, with live steps and output. Checks system, rights, disk and memory first; can add 2 GB of swap on a chosen disk, free up disk space, choose a version (Docker, Java), choose a disk and folder (Docker's data, Java, Node.js) or run the user's own script. Sets `JAVA_HOME` and `PATH` for Java and shows where. Jenkins is new; the owner's screenshot shows Docker 29 and Java 21 installed on the Red Hat server (2026-12-31). A job runs on the server by itself, so it survives a lost connection. New, under the heading Tools: Python with pip, Zip and Unzip, Vim, Nano, curl, Wget, Maven, Ansible, jq, tmux, rsync and tree |
-| Docker | Built, awaiting owner confirmation | Menu item with a submenu; Simple Deploy works, Build from Git and Images are marked Soon. Choose a server, then see its containers in tabs, those not working first with the reason in plain words, with version, ports, CPU and memory, updated every 8 seconds: live log with search, start, stop, restart, remove. Simple Deploy runs an image by name, version and ports, with optional settings, a folder to keep and a port only for the server itself. It uses the saved Quay or Docker login, shows live steps and the address. Update changes the version and whether other computers can reach the port; if the new one fails, the earlier one comes back |
+| Docker | Built, awaiting owner confirmation | Menu item with a submenu; Simple Deploy and Build from Git work, Images is marked Soon. Choose a server, then see its containers in tabs, those not working first with the reason in plain words, with version, ports, CPU and memory, updated every 8 seconds: live log with search, start, stop, restart. Stopped ones have their own list, with Delete for each and for all. Simple Deploy runs an image by name, version and ports, with optional settings, a folder to keep and a port only for the server itself. The app says when logins are saved and lists them by username, also before an image is entered and in Update. The one that fits the image is chosen, or the user picks another one. If the registry refuses it, or a private image has none, the page asks for the details, goes on with the same deployment, and saves the login once it has worked. It shows live steps and the address. An update uses the login of the first time. Update changes the version and whether other computers can reach the port; if the new one fails, the earlier one comes back |
 | Switching between server screens | Done | Owner confirmed (2026-12-29). Terminal, File Manager, Server Activity, Services & Logs, Package Installer and Docker stay open and connected while the user does something else. A bar at the bottom switches between them and Home. Back keeps a screen open; closing its last tab closes it. Logging out asks first |
 | Users & Roles | Built, awaiting owner confirmation | For companies only. The admin (who registered the company) and sub-admins see the organisation's users in a table with role, servers and date added, with figures and search, and add or remove them. A click on a user opens a page with details, servers they can connect to, and their requests, which can be decided there. Roles: Sub-admin, Platform Engineer, Read-write User. Only the admin can add or remove sub-admins. Servers belong to the organisation: admin and sub-admins add and remove them, the others see them and need approval to connect. No editing, groups or password change |
 | Access requests | Built, awaiting owner confirmation | A Platform Engineer or Read-write User sees the servers but can't connect. They ask with server name, project name and reason. Admin and sub-admins see a bell with the number waiting in the dashboard header (checked every 30 seconds), and approve, disapprove or take access away again. The user has a bell too, which counts new decisions and opens My requests; an open Server List then updates itself. Direct SSH is hidden from a user until one server is approved. Accounts without a company role, such as the owner's `admin` and free trials, are not affected |
 | Plan & Billing | Built, awaiting owner confirmation | Menu item with the current plan, plans to pay for and past payments. Razorpay's page opens in the browser; the app waits, and the backend decides whether the payment arrived. The page in the browser has a button back to the app (`aqvionai://payment`, macOS only). A company can pay right after registering, which also approves it, or pay later. The dashboard reminds in the last 7 days; when a plan has ended, Plan & Billing opens once after login. Only the company's admin or a single user pays. `admin` is never asked. Test payments only. Once the payment has arrived, the app says "Payment successful" on whatever screen the user is (owner's wish) |
 | My Profile | Built, awaiting owner confirmation | Opens from the name in the dashboard header or the menu: banner with name and role, plan, time left, servers in use, account details, what the role allows, subscription with a button to pay or renew, and payment history. Only whoever pays sees the payments. Nothing can be edited |
-| Jenkins & Connections | Configure Jenkins with Git confirmed by the owner on a real server (2026-12-31); the rest built, awaiting owner confirmation | Forms for Git, JFrog, Docker registry, Quay and the Jenkins user, one entry each. The backend stores them, passwords and tokens encrypted. Test connection works for Git (GitHub, GitLab, Bitbucket), JFrog in the cloud (`*.jfrog.io`), Docker registries (Docker Hub, GitHub, GitLab, Quay) and quay.io; own servers can only be saved. A green tick means saved, not tested. Configure Jenkins sets up an installed Jenkins on a chosen server: user, plugins, logins, variables and a first job, after a question that shows a new password once. It can be repeated; existing users, jobs and plugins stay. Update password gives the Jenkins user on a chosen server a new password, tests it and signs out whoever used the old one. For admins and sub-admins, and accounts without a role |
-| Docker: Build from Git and Images; Kubernetes, Deployments, SSH Keys, Settings | Not started | Menu items only |
+| Jenkins & Connections | Configure Jenkins with Git confirmed by the owner on a real server (2026-12-31); the rest built, awaiting owner confirmation | Several named logins each for Git, JFrog, Docker registry and Quay, and one Jenkins user. The backend stores them, passwords and tokens encrypted. Test connection works for Git (GitHub, GitLab, Bitbucket), JFrog in the cloud (`*.jfrog.io`), Docker registries (Docker Hub, GitHub, GitLab, Quay) and quay.io; own servers can only be saved. A green tick means saved, not tested. Configure Jenkins sets up an installed Jenkins on a chosen server: user, plugins, the ticked logins, variables and a first job, after a question that shows a new password once. It can be repeated; existing users, jobs and plugins stay. Update password gives the Jenkins user on a chosen server a new password, tests it and signs out whoever used the old one. For admins and sub-admins, and accounts without a role |
+| Docker: Build from Git | Done | Owner confirmed (2027-01-02): "Testing is Worked Properly". Choose a server, then four pages in tabs. Code: Git login by username, another one, or none for public repositories; address, branch (empty for the main one), folder. Check: kind of program, port, passwords in the code, and the Dockerfile; if there is none, the app suggests one for Java, Node.js, Python, Go, .NET or ready web files, which can be edited and saved to Git after a question. Image: registry login, image, version, port, test before pushing. Build: live steps on the server, which go on without a connection. Then Deploy it now opens Simple Deploy filled in, or Update if the image already runs there. New, awaiting owner confirmation: "Deploy it after pushing" on the page Image, off by default, with the server port; "Skip deploying" while it builds. Also new: the page Check shows the project's folders and files, with Refresh, which gets the newest ones from Git and marks what was added. While it builds or deploys, the commands of each step are shown next to it, each with a short explanation, for reading only; the page Image shows them before the start. The result of the test is shown with its output. If deploying was not ticked, the app asks once more after the test, with Yes, deploy and Not now. It looks first at what already runs: then it asks only whether to update that, without a port, and says so once the version is deployed |
+| Docker: Images; Kubernetes, Deployments, SSH Keys, Settings | Not started | Menu items only |
 
 The sidebar and the mobile drawer share one menu, `DashboardMenu`. Items marked "Soon" are not built and show a notice when tapped: when a feature is built, remove its tag and check its description. On mobile, the Servers, Docker, Activity, Files, Logs and Services cards and the Servers and Terminal items in the bottom navigation also work; the other cards have no tap handlers.
 
@@ -132,7 +134,7 @@ Requested by the user: file manager, full server activity view, SSH connectivity
 3. **File Manager.** Built. Still needed: permissions, search, and changing files that need `sudo`.
 4. **Server activity.** Built: CPU, memory, disk, network, uptime, processes, services and logs. Still needed: live values on the dashboard.
 5. **Full terminal.** Built: interactive shell and tabs.
-6. **Docker.** Containers and Simple Deploy are built. Agreed with the owner as next: Build from Git, which gets the code with the saved Git login, uses its Dockerfile or suggests one that can be edited, checks it, builds the image, pushes it to Quay and opens Simple Deploy filled in.
+6. **Docker.** Containers, Simple Deploy and Build from Git are built. Build from Git gets the code with the saved Git login, uses its Dockerfile or suggests one that can be edited, checks it, builds the image, pushes it to Quay and opens Simple Deploy filled in.
 7. **Later.** Images, Kubernetes, deployments.
 
 **Planned by the owner (2026-12-30): companies, roles, trials and a web panel.** Built: registration, trial, approval of companies and a first web admin panel (`http://localhost:8080/admin`, in the backend project).
@@ -161,19 +163,25 @@ Requested by the user: file manager, full server activity view, SSH connectivity
 **Asked for by the owner (2026-12-31): Jenkins and saved credentials.** Users install and configure Jenkins on their server from the app. They enter the logins of Git, JFrog, Docker registry and Quay and the desired Jenkins user once; the app uses them to configure Jenkins, and later to update them everywhere. Saving, testing and configuring one server at a time are built.
 
 - Installing Jenkins with the Package Installer is built (2026-12-31).
-- Suggested, not confirmed: store secrets encrypted in the backend, never show them again, only replace them (the app fetches them only for Configure Jenkins); only admins and sub-admins change them; keep a record of their use; several entries per tool; a first job from a template.
+- Suggested, not confirmed: store secrets encrypted in the backend, never show them again, only replace them (the app fetches them only for Configure Jenkins); only admins and sub-admins change them; keep a record of their use; a first job from a template.
 - Before customers enter real tokens from other devices: HTTPS. Jenkins keeps its own copy of each secret, which its admins can get at.
 
-**Discussed with the owner (2026-12-31), not started: Build from Git.** The design was shown and the flow explained; the owner has not approved it yet. Build it only once they say so.
+**Chosen by the owner as next (2027-01-01): Build from Git.** Built as follows, first the pages, then the logic (2027-01-01).
 
 1. Docker, Build from Git, choose the server.
 2. Connect to Git: a saved login is used; otherwise ask for provider, address, username and token, with Test connection (owner's wish). Suggested: public repositories need no token, and saving the login is optional.
 3. Choose the branch and folder, then scan: language, port, Dockerfile, passwords in the code.
 4. A Dockerfile that is there is used unchanged. Otherwise the app suggests one that can be edited; saving it to Git is a separate button.
-5. Enter the version, then build on the server and push to Quay, with live steps. If a step fails, stop and say why; running containers are not touched.
+5. Enter the version, then build on the server, test the image by starting it once, push it to Quay and clean up, with live steps. If a step fails, stop and say why; running containers are not touched.
 6. "Deploy it now" opens Simple Deploy, filled in.
 
 - Needed: Docker on the server, a saved Quay login whose robot account has Write permission, and a repository for testing.
+- For testing: `/Users/roshansinha/Desktop/test-project`, a Java 21 Spring Boot program (Maven, port 8080) with login, registration and Hello World pages, without a Dockerfile on purpose. The owner pushes it to GitHub and then gives the address.
+
+**Asked for by the owner (2027-01-02), partly built: learning in Build from Git.** Built on the same day: commands with explanations during building and deploying. Not built: the picture of the way, what to do if a step fails, copy buttons and turning it off. A better page on which users also learn the commands for build, test, push and pull.
+
+- Shown: a picture of the way from GitHub over the server and Quay to the running program; for each step what happens, the command with the user's own names and a copy button, its words explained, and what to do if it fails. "Show explanations" turns it off.
+- Never show a token in a command.
 
 **Asked for by the owner (2027-01-01) as a note, not started: Docker Compose.** A further option in the Docker menu, next to Simple Deploy, for several containers that belong together. The user gives a YAML file, and services that depend on others, such as an app on its database, start together and can reach each other.
 
@@ -193,9 +201,17 @@ Requested by the user: file manager, full server activity view, SSH connectivity
 
 **Decided by the owner (2027-01-01): Docker and Kubernetes stay separate**, in the menu and in the work. Docker comes first. Helm charts, values files and Helmfile belong to Kubernetes, which is planned later and needs access to a cluster, not only SSH.
 
+**Decided by the owner (2027-01-02):** for security, the Dockerfile is added by hand at GitHub, with a pull request. So a Git token needs only the right to read. "Save it to Git" stays as a second way; whether to remove it is not decided.
+
+**For later, named "git" by the owner (2027-01-02):** saving the Dockerfile from Build from Git to their GitHub project `test-project` fails with "This login may read the repository, but not write to it". Worked on the same day: the app now shows GitHub's own reason, and "Copy and add at GitHub" saves the file without a token. The owner's screenshot shows the Dockerfile in the repository (2027-01-02); which way they added it is not known.
+
+- Likely reason: the saved GitHub token has no right to write. It needs Contents, Read and write, for this repository (fine-grained), or `repo` (classic). Not checked.
+- The build works without it. The file can also be added by hand at GitHub.
+- Seen on the way: the owner changed `EXPOSE` to the server port, 8085, while the program listens on 8080. Since then the app finds the real port by itself; see the change log.
+
 **Points still to discuss or check with the owner (2026-12-31):**
 
-- What comes first: Playbook, Docker Compose or Build from Git. Suggested afterwards: Domain & HTTPS, Images, Kubernetes.
+- What comes next: Playbook or Docker Compose. Suggested afterwards: Domain & HTTPS, Images, Kubernetes.
 - To check on the real server: the container lists, opening the container in the browser after Update, and Update password for Jenkins.
 - Before customers use it: a private repository for the backend, whose code is only on the owner's Mac; HTTPS; real email and payments; a lawyer's check of the Terms.
 
@@ -213,6 +229,7 @@ Requested by the user: file manager, full server activity view, SSH connectivity
 - The user does this themself: the domain, a DNS record of type A to the server's public IP (at AWS an Elastic IP, as the normal one can change), and ports 80 and 443 in the security group.
 - Company standard: only 80 and 443 open to everyone; containers and databases reachable only from the server, so "Other computers can reach the port" stays off; Jenkins and SSH only from known addresses; fixed versions instead of `latest`.
 - Suggested order: after Build from Git. Whether the owner has a domain for testing is not known.
+- Wanted by the owner for later (2027-01-02): open a service as server address and name, such as `http://<server-ip>/test-project/`, also without a domain. Suggested: an optional name in the Deploy form; the app writes a `location` rule for Nginx (on Red Hat in `/etc/nginx/default.d/`), checks it with `nginx -t` and reloads, and removes it with the container. Programs that expect to be at the top of the address need a domain instead. The steps by hand were given to the owner; not tried on a server.
 
 **Decided by the owner (2026-12-30):** the account `admin` in the app is the ultimate user: it keeps every option, and no approval or role rule applies to it. Everything for organisations goes in the Flutter app; they get no access to the web panel, which may be considered later.
 
@@ -304,7 +321,9 @@ Requested by the user: file manager, full server activity view, SSH connectivity
 - `htop` is not offered, as Red Hat has it only in an extra package source. Uninstalling Python removes only pip and venv, as the system needs Python itself.
 
 **Docker limits**
-- Seen on a real server: checking the port, signing in to Quay and a deployment, of an image from the owner's Quay (2026-12-31). Not seen there: the lists with containers, controlling and Update. Podman's containers are not shown.
+- A wrong container port is corrected by itself in Simple Deploy, Update and the test of Build from Git: the server reads the real one from `/proc/<pid>/net/tcp` (`portFunctions` in `docker/data/deploy_script.dart`). Only if the program uses exactly one port; otherwise the output lists them. The server port is never changed.
+- Open question (2027-01-02): in the owner's screenshot the lists said "No containers yet" after a deployment, and their program on port 8081 opened in the browser. The cause is not known. Since then the page says so if it can't read an answer; look for that message first.
+- Seen on a real server: checking the port, signing in to Quay, and a deployment from the owner's Quay with its figures and address (2027-01-01). The list of running containers was seen there too. Not seen there: controlling, deleting, Update, and asking for another login. Podman's containers are not shown.
 - Deploying needs root or `sudo` without a password. Everything else also works for a user in the server's group `docker`.
 - One deployment per server at a time. Its script, with the registry login, is in `/run/aqvion-docker`, readable only by root, until it ends.
 - The settings of a container are kept in `/etc/aqvion-docker/<name>.env`, readable only by root, and in the container itself, where Docker users can read them. They can't be seen or changed in the app; to change them, remove the container and deploy it again.
@@ -312,14 +331,34 @@ Requested by the user: file manager, full server activity view, SSH connectivity
 - Update is offered only for containers started by the app, as it doesn't know the options of others. It stops the container for a moment. Changes to data made by a failed new version, such as in a database, are not undone.
 - A program that doesn't answer like a website is only checked for about 40 seconds of running.
 - Published ports go past the server's own firewall, as Docker does it. The port must also be open in the cloud, such as in the AWS security group. Addresses are plain HTTP.
+- Delete all stopped also deletes stopped containers that other people or programs made, after a question that names them. Containers that failed are deleted one by one. Nothing can be deleted while something is deployed.
 - Old images are not removed.
-- Saved logins are for admins and sub-admins, so other users can deploy only public images.
+- Saved logins are for admins and sub-admins. Other users can deploy public images, or enter a login for one deployment.
+- Whether a login was refused is read from Docker's message, so an unusual registry may only show "could not sign in". A registry often doesn't say whether an image is private or missing.
+- The username of the login is kept in the container's label `ai.aqvion.login`, never the token. Another login can be entered only while the app that started the deployment stays open.
+
+**Build from Git limits**
+- Seen on the owner's server in a screenshot: fetching public code, building and testing. Push was refused there until the repository existed in Quay with Write for the robot; the owner then said that the test worked. Not seen: a private repository, saving the Dockerfile to Git, and other languages than Java.
+- A missing repository or permission at the registry shows only after building. Suggested: check it before building.
+- It needs Docker, Git and root or `sudo` without a password on the server. Only addresses with https://. Submodules and Git LFS files are not fetched.
+- The server fetches the code twice, for checking and for building. If the branch changed in between, the build stops and the code must be checked again.
+- A Git token goes only to the server it was saved for; the rule is in `checkCode` of the view model and in the script's `ask` file. Tokens are given to the server as input, kept in a folder readable only by root, and removed at the end.
+- The check for passwords is simple: it finds well-known keys, and passwords in settings files. It shows file and line, never the text. It is a warning and stops nothing.
+- Suggested Dockerfiles skip the program's own tests and can need changes. Base images and versions are in `build/data/code_analysis.dart` and need updating from time to time.
+- The test only checks that the program answers on its port within about 90 seconds, without settings or a database. Turn it off for others.
+- A version that is already in the registry is refused, except `latest`. The page then offers to deploy that version or to enter a new one. The owner's version 1.0 is in Quay (2027-01-02), so pushing works with the real Quay. Quay needs the repository to be there, or a robot account that may create it.
+- The commands shown are the main ones, simplified, and told by the script before its first step (`tellCommands` in `core/ssh/server_job.dart`): change them together with the script. If the app corrects the container port, they still show the entered one; the output tells the real one.
+- Project files shows names only, not the contents, and at most 3,000 files. Refresh fetches the code again.
+- "Deploy it after pushing" is done by the app, so the app must stay open and connected until the push has ended; otherwise the image is only pushed. It starts a new container without settings or a kept folder. If the image already runs there, the app asks before updating it.
+- One build per server at a time, in `/run/aqvion-build`. It can't be cancelled and ends after an hour. Docker's build cache stays; "Free up space" cleans it.
+- Saving the Dockerfile writes straight to the branch, so it fails for protected branches. For github.com the user can also add it in the browser; Refresh on the page Check then finds it. A public repository can be read with any token, so a wrong one shows only when saving.
 
 **Configure Jenkins limits**
 - Seen on a real server: plugins, the Git login and the first job fetching the code. Not seen there: the logins of JFrog, Docker registry and Quay used in a job, and Update password. The script is in `installer/data/jenkins_setup_script.dart`.
 - The tokens go from the backend through the app to the server, there in the job's script, readable only by root until the next job or restart. Jenkins keeps its own copy, which its admins can use. Removing a connection in the app doesn't remove it from Jenkins.
 - Jenkins restarts twice, which stops running builds. Its page and sign-in use plain HTTP.
 - Jenkins must be new enough for the current plugins; otherwise the setup stops before changing anything.
+- Each login's name in Jenkins comes from its name in the app, such as `quay-client-a`; those called "Git" or "Quay" keep `git-login` and `quay-login`. Renaming a login makes a second entry in Jenkins, and jobs must then use the new name. The first ticked login of a tool has the plain variables, such as `QUAY_NAMESPACE`; the others end in their name. The first job uses the first ticked Git login.
 - The first job only fetches the code and lists the files. Building images needs Docker on the server and the right for the user `jenkins` to use it, which the setup doesn't give.
 - Jenkins stores passwords so that nobody can read them, so the app can replace one but not show it. A password created by the app is shown once and not stored.
 - Update password restarts Jenkins once and changes one server. An own password that is stored in the backend changes first, and stays changed if the server then fails; repeat it in that case. Access tokens made inside Jenkins stay valid.
@@ -368,6 +407,138 @@ Usual order: architect -> backend -> frontend -> tester -> VAPT -> owner confirm
 ## Change log
 
 Newest first. App only; backend entries are in the backend's `CLAUDE.md`. Older entries name the file paths used at the time.
+
+### 2027-01-02 02:04 IST: Asks about deploying only once
+- **Done:** The owner asked why the app offers to deploy what is already deployed, and asks twice. Build from Git now reads the containers after the test, after the push and when the user returns to it. If an earlier version is there, it asks once whether to update it, and the Docker screen doesn't ask again. Once the version is deployed, it says so with a button to Docker.
+- **Files created / deleted:** none
+- **Files changed:** in `lib/features/build/`: `data/server_build.dart`, `model/build.dart`, `view/build_tab.dart`, `view_model/build_view_model.dart` and its generated file; in `lib/features/docker/`: `view/docker_tab.dart`, `view_model/deploy_draft.dart`; `test/features/build/build_screen_test.dart`, `CLAUDE.md`
+- **Verified:** `flutter analyze` has no issues; 227 of 227 tests pass. The owner's screenshot shows the version before this one on their real server: built, tested with its output, and pushed to Quay as version 4.0, then the question. **Not verified:** this version on a real server and in the running macOS app; Android, iOS and Windows.
+
+### 2027-01-02 01:50 IST: Test result, and a second question about deploying
+- **Done:** As the owner asked with a screenshot of the page Image: "Test passed" or "Test failed" with the output of the test; the question about deploying after the test, if it was not ticked before (the push goes on meanwhile); and the commands already on the page Image, which follow what is typed. An answer with HTTP 500 or higher is marked as an error, but still pushed.
+- **Files created / deleted:** none
+- **Files changed:** in `lib/features/build/`: `data/build_scripts.dart`, `model/build.dart`, `view/build_tab.dart`, `view_model/build_view_model.dart` and its generated file; `lib/core/ssh/server_job.dart`, `lib/features/installer/view/command_view.dart`, `test/features/build/build_screen_test.dart`, `CLAUDE.md`
+- **Verified:** `flutter analyze` has no issues; 226 of 226 tests pass; the script is valid for a real shell; pictures at computer and phone sizes. The owner's screenshot shows the version before this one in the macOS app. **Not verified:** real Docker and a real server; the running macOS app with this version; Android, iOS and Windows.
+
+### 2027-01-02 01:41 IST: Commands shown while building and deploying
+- **Done:** As the owner asked, Build from Git shows the commands of each step next to the live steps, with what each one does in simple words, for reading only. Simple Deploy and Update show them too. The step that runs is highlighted. Passwords and tokens are never part of it.
+- **Files created:** `lib/features/installer/view/command_view.dart`
+- **Files changed:** `lib/core/ssh/server_job.dart`; in `lib/features/build/`: `data/build_scripts.dart`, `view/build_tab.dart`, `view_model/build_view_model.dart` and its generated file; in `lib/features/docker/`: `data/deploy_script.dart`, `view/deploy_progress.dart`, `view_model/docker_view_model.dart` and its generated file; `lib/features/installer/view_model/installer_view_model.dart`, `test/features/build/build_screen_test.dart`, `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** `flutter analyze` has no issues; 224 of 224 tests pass; the scripts are valid for a real shell on this Mac, and the shown commands contain no secret, also with quotes and spaces in names; pictures at computer and phone sizes. **Not verified:** a real server; the running macOS app, which was not restarted; Android, iOS and Windows.
+
+### 2027-01-02 01:36 IST: Folders of the project in Build from Git
+- **Done:** As the owner asked with a picture, the page Check shows the project as a tree, with the chosen folder next to it (on phones only the tree), and has a Refresh button. A missing Dockerfile is marked. Fixed on the way: checking a project with more than about 3,000 files failed.
+- **Files created:** `lib/features/build/model/project_folder.dart`, `lib/features/build/view/project_files.dart`
+- **Files changed:** in `lib/features/build/`: `data/build_scripts.dart`, `data/server_build.dart`, `model/build.dart`, `view/build_tab.dart`, `view_model/build_view_model.dart`; `test/features/build/build_screen_test.dart`, `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** `flutter analyze` has no issues; 223 of 223 tests pass; pictures at computer and phone sizes with the file names of the test project, before the last small changes; the listing of 9,000 files with real Git on this Mac. **Not verified:** a real server; the running macOS app, which was not restarted; Android, iOS and Windows.
+
+### 2027-01-02 01:28 IST: Deploy after pushing, or skip it
+- **Done:** As the owner asked, Build from Git can also deploy the image once it is pushed; see Feature status and Build from Git limits. If building or pushing fails, nothing is deployed.
+- **Files created / deleted:** none
+- **Files changed:** in `lib/features/build/`: `view/build_tab.dart`, `view_model/build_view_model.dart`; in `lib/features/docker/`: `view/docker_tab.dart`, `view_model/deploy_draft.dart`; `test/features/build/build_screen_test.dart`, `CLAUDE.md`
+- **Verified:** `flutter analyze` has no issues; 222 of 222 tests pass. **Not verified:** a real server; the running macOS app, which was not restarted; Android, iOS and Windows.
+
+### 2027-01-02 01:16 IST: Dockerfile by pull request
+- **Done:** As the owner decided, "Copy and add at GitHub" comes before "Save it to Git", and its steps lead to a new branch and a pull request.
+- **Files created / deleted:** none
+- **Files changed:** `lib/features/build/view/build_tab.dart`, `test/features/build/build_screen_test.dart`, `CLAUDE.md`
+- **Verified:** `flutter analyze` has no issues; the tests of build, docker, workspace and dashboard pass. The others were not run again, as only this page changed. **Not verified:** GitHub's page; the running macOS app, which was not restarted; Android, iOS and Windows.
+
+### 2027-01-02 01:15 IST: Saving the Dockerfile to GitHub
+- **Done:** Two things for the owner's error "git". The message now tells a token without the right to write from one that is wrong or expired, and quotes GitHub. New button "Copy and add at GitHub": copies the Dockerfile and opens GitHub's page for a new file in the browser, which needs no token.
+- **Files created / deleted:** none
+- **Files changed:** in `lib/features/build/`: `data/build_scripts.dart`, `model/build.dart`, `view/build_tab.dart`; `test/features/build/build_screen_test.dart`, `CLAUDE.md`
+- **Verified:** `flutter analyze` has no issues; 218 of 218 tests pass; the messages on this Mac with four sample answers in GitHub's format. **Not verified:** the owner's token; GitHub's page with the new button; the running macOS app, which was not restarted; Android, iOS and Windows.
+
+### 2027-01-02 01:07 IST: Noted service names with Nginx
+- **Done:** Added the owner's wish to open services by server address and name to the Roadmap, under Domain & HTTPS. No app code changed.
+- **Files created / deleted:** none
+- **Files changed:** `CLAUDE.md`
+
+### 2027-01-02 00:57 IST: The app finds the program's real port
+- **Done:** The owner had put the server port, 8085, into the Dockerfile, so the test looked at the wrong port and failed, although the program ran on 8080. They asked that this should not happen. Build from Git and Simple Deploy now find the port that the program really uses, say so in the output, and go on with it; Deploy it now gets the right one too. Short texts explain the two ports.
+- **Files created / deleted:** none
+- **Files changed:** in `lib/features/docker/`: `data/deploy_script.dart`, `view/deploy_form.dart`; in `lib/features/build/`: `data/build_scripts.dart`, `view_model/build_view_model.dart`, `view/build_tab.dart`; `test/features/docker/docker_test.dart`, `test/features/build/build_screen_test.dart`, `CLAUDE.md`
+- **Verified:** `flutter analyze` has no issues; 216 of 216 tests pass; both scripts on this Mac with a stand-in for Docker in eight situations: wrong, right, two and no ports, a database, and an update. **Not verified:** real Docker and the owner's server; the running macOS app, which was not restarted; Android, iOS and Windows.
+
+### 2027-01-02 00:51 IST: Noted the error "git"
+- **Done:** As the owner asked, noted for later that the Dockerfile can't be saved to GitHub; see Roadmap. Their screenshot shows the new message of the entry below in the running app. No app code changed.
+- **Files created / deleted:** none
+- **Files changed:** `CLAUDE.md`
+
+### 2027-01-02 00:39 IST: What to do when a version exists or a Git token can't write
+- **Done:** The owner's screenshots showed two dead ends in Build from Git. If the version is already in the registry, the page now has the buttons "Deploy 1.0" and "Enter a new version" instead of "Try again", which could not help. If the Git token may not write, the message says that the build can go on, and which right the token needs to save the Dockerfile.
+- **Files created / deleted:** none
+- **Files changed:** in `lib/features/build/`: `data/build_scripts.dart`, `view/build_tab.dart`, `view_model/build_view_model.dart` and its generated file; `test/features/build/build_screen_test.dart`, `CLAUDE.md`
+- **Verified:** `flutter analyze` has no issues; 216 of 216 tests pass. **Not verified:** the new buttons on the owner's server; the running macOS app, which was not restarted; Android, iOS and Windows.
+
+### 2027-01-02 00:31 IST: The container list no longer stops without a word
+- **Done:** While looking for the reason of an empty list in the owner's screenshot, found that an answer of Docker that the app could not read ended the updates silently and left the old list. The page now shows a message and tries again every 8 seconds, also if Docker has containers but doesn't describe them. Whether this was the owner's case is not known.
+- **Files created / deleted:** none
+- **Files changed:** `lib/features/docker/data/server_docker.dart`, `test/features/docker/docker_test.dart`, `test/support/fake_docker.dart`, `CLAUDE.md`
+- **Verified:** `flutter analyze` has no issues; 215 of 215 tests pass. **Not verified:** the owner's server; the running macOS app, which was not restarted; Android, iOS and Windows.
+
+### 2027-01-02 00:25 IST: Build from Git confirmed, and a design for learning
+- **Done:** The owner said that the test worked, so Build from Git is now Done. Showed them a drawing of a page that also explains the commands; see Roadmap. No app code changed.
+- **Files created / deleted:** none
+- **Files changed:** `CLAUDE.md`
+- **Verified:** by the owner and their screenshot. **Not verified:** the finished push and the deployment, of which there is no screenshot.
+
+### 2027-01-01 22:28 IST: Build from Git works
+- **Done:** As the owner asked ("create Login", understood as logic), the preview is now the real feature; see Feature status and Build from Git limits. It is a server screen like the others, so the server is chosen first and it stays open in the bar at the bottom. The owner has pushed the test project to `https://github.com/IProgrammercube/test-project` (public, branch `master`).
+- **Files created:** in `lib/features/build/`: `model/build.dart`, `data/code_analysis.dart`, `data/build_scripts.dart`, `data/server_build.dart`, `view_model/build_view_model.dart` with its generated file, `view/build_tab.dart`; `lib/features/docker/view_model/deploy_draft.dart`, `test/features/build/code_analysis_test.dart`, `test/support/fake_build.dart`
+- **Files changed:** `lib/features/build/view/build_screen.dart`; in `lib/features/docker/view/`: `deploy_form.dart`, `docker_tab.dart`, `registry_login.dart`; `lib/features/dashboard/view/dashboard_sidebar.dart`; in `lib/features/workspace/`: `view/workspace_bar.dart`, `view/workspace_host.dart`, `view_model/workspace_view_model.dart`; `test/features/build/build_screen_test.dart`, `test/features/dashboard/dashboard_menu_test.dart`, `test/features/docker/docker_test.dart`, `test/support/test_app.dart`, `CLAUDE.md`
+- **Files deleted:** `lib/features/build/view/build_sample.dart`
+- **Verified:** `flutter analyze` has no issues; 214 of 214 tests pass; the real scripts on this Mac: checking the owner's public test project, saving a Dockerfile to a local repository, and building with a stand-in for Docker in nine situations; that Git gets the token only for its own server; that the base images for Java, Node.js, Python, Go and nginx exist; pictures at computer and phone sizes. **Not verified:** real Docker, a real server and a real push; a private repository with a real token; the running macOS app, which was not restarted; Android, iOS and Windows.
+
+### 2027-01-01 22:12 IST: Test project for Build from Git
+- **Done:** As the owner asked, a small Java Spring Boot project outside this one; see Roadmap, Build from Git. No app code changed.
+- **Files created:** in `/Users/roshansinha/Desktop/test-project/`: `pom.xml`, `mvnw`, `mvnw.cmd`, `.mvn/wrapper/maven-wrapper.properties`, `.gitignore`, `README.md`, and the program, pages and tests in `src/`
+- **Files changed:** `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** it builds and its tests pass; registering, logging in and the Hello World page tried while it ran on this Mac. **Not verified:** building it with Docker.
+
+### 2027-01-01 22:02 IST: Build from Git is easier to find
+- **Done:** The owner could not find it. The menu now shows the tag "Preview" instead of "Soon", and the Docker page has a button that opens it with the current server chosen. In a short window, the items under Docker opened below the edge, so the menu now scrolls to them.
+- **Files created / deleted:** none
+- **Files changed:** `lib/features/dashboard/view/dashboard_sidebar.dart`, `lib/features/build/view/build_screen.dart`, `lib/features/docker/view/docker_tab.dart`, `test/features/docker/docker_test.dart`, `test/features/dashboard/dashboard_menu_test.dart`, `CLAUDE.md`
+- **Verified:** `flutter analyze` has no issues; 205 of 205 tests pass; a picture of the Docker page. **Not verified:** the running macOS app, which was not restarted; Android, iOS and Windows.
+
+### 2027-01-01 21:58 IST: Pages of Build from Git, as a preview
+- **Done:** The owner chose Build from Git as the next feature and asked for the UI first; see Feature status. It opens from the Docker menu, which keeps the tag "Soon" until it works.
+- **Files created:** in `lib/features/build/view/`: `build_screen.dart`, `build_sample.dart`; `test/features/build/build_screen_test.dart`
+- **Files changed:** `lib/features/dashboard/view/dashboard_sidebar.dart`, `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** `flutter analyze` has no issues; 203 of 203 tests pass; pictures of all pages at computer and phone sizes. **Not verified:** the sample Dockerfile with real Docker; the running macOS app, which was not restarted; Android, iOS and Windows.
+
+### 2027-01-01 21:54 IST: Demo notes as PDF
+- **Done:** As the owner asked, the demo notes as a 2-page PDF with the same content. No app code changed.
+- **Files created:** `docs/Demo-Notes.pdf`
+- **Files changed:** `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** every page viewed.
+
+### 2027-01-01 21:45 IST: Demo notes
+- **Done:** As the owner asked, wrote down how the app handles a refused registry login and stopped containers, as steps with what to say. The owner called it nice and wrote "We test it"; whether that means tested on the real server is not clear, so the feature is not marked Done. No app code changed.
+- **Files created:** `docs/Demo-Notes.md`
+- **Files changed:** `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** the steps against the app's code and tests. **Not verified:** the whole demo on a real server.
+
+### 2027-01-01 21:33 IST: Saved logins offered at once, and a list of stopped containers
+- **Done:** The owner's screenshot showed that the saved Quay login was hidden until an image was entered. The app now says that logins are saved and lists them by username; selecting one fills in the start of the image. A refused image without a login offers the saved one, and if that is refused too, its token is asked for. Update has the same field. As the owner asked, stopped containers have a list of their own with Delete and Delete all stopped. Fixed a fault of the entry below: changing the registry after typing a token caused an error.
+- **Files created / deleted:** none
+- **Files changed:** in `lib/features/docker/`: `model/container.dart`, `view/container_list.dart`, `view/deploy_form.dart`, `view/docker_tab.dart`, `view/registry_login.dart`; `test/features/docker/docker_test.dart`, `CLAUDE.md`
+- **Verified:** `flutter analyze` has no issues; 199 of 199 tests pass; pictures at computer and phone sizes. The owner's screenshot shows the version before this one on the real server. **Not verified:** deleting, and a refused login, on a real server; the running macOS app, which was not restarted; Android, iOS and Windows.
+
+### 2027-01-01 21:22 IST: Several logins per tool, and a new login when one is refused
+- **Done:** As the owner asked: several named logins for Git, JFrog, Docker registry and Quay; choosing one in Simple Deploy; entering the details in Docker when a login is refused or missing, also for Update; ticking which logins Jenkins gets. Logins saved earlier keep their names in Jenkins.
+- **Files created:** in `lib/features/docker/`: `model/login_choice.dart`, `view/registry_login.dart`
+- **Files changed:** in `lib/features/connections/`: `data/connections_api.dart`, `data/connections_repository.dart`, `model/connection.dart`, `view_model/connections_view_model.dart`, `view/connection_form.dart`, `view/connections_screen.dart`, `view/configure_jenkins.dart`; in `lib/features/docker/`: `data/deploy_script.dart`, `data/server_docker.dart`, `model/container.dart`, `view/deploy_form.dart`, `view/deploy_progress.dart`, `view/docker_tab.dart`, `view_model/docker_view_model.dart`; in `lib/features/installer/`: `data/jenkins_setup_script.dart`, `model/jenkins_setup.dart`; their generated files; `test/features/connections/connections_test.dart`, `test/features/docker/docker_test.dart`, `test/features/installer/installer_test.dart`, `test/support/test_app.dart`, `CLAUDE.md`
+- **Files deleted:** none
+- **Verified:** `flutter analyze` has no issues; 195 of 195 tests pass; the deployment script on this Mac with stand-in commands: accepted and refused logins, no network, a private and a missing image, and that a refused update leaves the container alone; pictures at computer and phone sizes. **Not verified:** a refused login and several logins with real Docker, Quay and Jenkins; the running macOS app, which was not restarted; Android, iOS and Windows.
 
 ### 2027-01-01 02:34 IST: Noted that Docker and Kubernetes stay separate
 - **Done:** Added the owner's decision, and what was discussed about the place of Docker Compose in the menu, to the Roadmap. No app code changed.

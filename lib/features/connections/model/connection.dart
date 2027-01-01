@@ -158,15 +158,57 @@ String? _port(String value) {
 @freezed
 abstract class SavedConnection with _$SavedConnection {
   const factory SavedConnection({
+    required int id,
     required ConnectionKind kind,
+
+    /// Tells apart the logins of one kind.
+    required String name,
     required Map<String, String> details,
 
     /// Whether a password or token is stored.
     required bool hasSecret,
   }) = _SavedConnection;
 
+  const SavedConnection._();
+
   factory SavedConnection.fromJson(Map<String, dynamic> json) =>
       _$SavedConnectionFromJson(json);
+
+  String get username =>
+      details[kind == ConnectionKind.quay ? 'robot' : 'username'] ?? '';
+
+  /// What it is for, in one line.
+  String get summary => switch (kind) {
+        ConnectionKind.git => '${details['address']}, ${details['branch']}',
+        ConnectionKind.jenkins => details['email'] ?? '',
+        _ => '$username, ${details['address']}',
+      };
+
+  /// The registry that it signs in to, such as `quay.io`. Null if it is not
+  /// for a registry.
+  String? get registry => switch (kind) {
+        ConnectionKind.quay ||
+        ConnectionKind.docker =>
+          _registryHost(details['address'] ?? ''),
+        _ => null,
+      };
+
+  /// The organisation or user whose images it is for.
+  String get namespace =>
+      details[kind == ConnectionKind.quay ? 'organisation' : 'namespace'] ?? '';
+}
+
+String _registryHost(String address) {
+  final host = address
+      .trim()
+      .toLowerCase()
+      .replaceFirst(RegExp('^https?://'), '')
+      .split('/')
+      .first;
+  return const {'hub.docker.com', 'index.docker.io', 'registry-1.docker.io'}
+          .contains(host)
+      ? 'docker.io'
+      : host;
 }
 
 /// What came out of trying a login. [message] can be shown to the user.

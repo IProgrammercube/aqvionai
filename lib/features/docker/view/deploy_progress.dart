@@ -3,8 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aqvionai/core/network/browser.dart';
 import 'package:aqvionai/core/widgets/messages.dart';
+import 'package:aqvionai/features/docker/model/login_choice.dart';
+import 'package:aqvionai/features/docker/view/registry_login.dart';
 import 'package:aqvionai/features/docker/view_model/docker_view_model.dart';
 import 'package:aqvionai/features/files/view/files_theme.dart';
+import 'package:aqvionai/features/installer/view/command_view.dart';
 import 'package:aqvionai/features/installer/view/installer_widgets.dart';
 import 'package:aqvionai/features/installer/view/job_progress.dart';
 import 'package:aqvionai/features/installer/view_model/installer_view_model.dart'
@@ -16,11 +19,15 @@ class DeployProgress extends ConsumerWidget {
       {super.key,
       required this.job,
       required this.isConnected,
-      required this.onClose});
+      required this.onClose,
+      required this.onLogin});
 
   final DeployJob job;
   final bool isConnected;
   final VoidCallback onClose;
+
+  /// Goes on with another login. Returns whether it has started.
+  final Future<bool> Function(LoginChoice choice) onLogin;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -52,17 +59,23 @@ class DeployProgress extends ConsumerWidget {
                 ),
             ],
           ),
-          for (final (i, step) in steps.indexed)
-            JobStepRow(
-                number: i + 1,
-                title: step,
-                status: JobStepStatus.of(i, job.step, job.outcome)),
+          JobStepsWithCommands(
+            steps: steps,
+            step: job.step,
+            outcome: job.outcome,
+            commands: job.commands,
+          ),
           if (job.message case final message?)
             _box(
               const Color(0xFFFEF2F2),
               SelectableText(message,
                   style: const TextStyle(color: filesRed, height: 1.4)),
             ),
+          if (job.loginRequest case final request?)
+            LoginRequestForm(
+                request: request, isEnabled: isConnected, onContinue: onLogin),
+          if (job.loginNote case final note?)
+            Text(note, style: const TextStyle(color: installerMuted)),
           if (job.result case (:final title, :final text))
             _box(
               const Color(0xFFF0FDF4),

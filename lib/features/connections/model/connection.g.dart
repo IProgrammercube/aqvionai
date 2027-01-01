@@ -8,14 +8,18 @@ part of 'connection.dart';
 
 _SavedConnection _$SavedConnectionFromJson(Map<String, dynamic> json) =>
     _SavedConnection(
+      id: (json['id'] as num).toInt(),
       kind: $enumDecode(_$ConnectionKindEnumMap, json['kind']),
+      name: json['name'] as String,
       details: Map<String, String>.from(json['details'] as Map),
       hasSecret: json['hasSecret'] as bool,
     );
 
 Map<String, dynamic> _$SavedConnectionToJson(_SavedConnection instance) =>
     <String, dynamic>{
+      'id': instance.id,
       'kind': _$ConnectionKindEnumMap[instance.kind]!,
+      'name': instance.name,
       'details': instance.details,
       'hasSecret': instance.hasSecret,
     };

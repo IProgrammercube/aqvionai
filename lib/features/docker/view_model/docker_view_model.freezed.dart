@@ -15,9 +15,12 @@ T _$identity<T>(T value) => value;
 mixin _$DeployJob {
 
  DeployPlan get plan;/// Index of the step that runs, or that failed.
- int get step; List<String> get lines; JobOutcome get outcome;/// Why it failed.
+ int get step;/// What does the steps, for the user to read.
+ List<JobCommand> get commands; List<String> get lines; JobOutcome get outcome;/// Why it failed.
  String? get message;/// Where the container can be reached.
- ({String title, String text})? get result;
+ ({String title, String text})? get result;/// Set if it can go on with another login.
+ LoginRequest? get loginRequest;/// What became of a login that the user typed.
+ String? get loginNote;
 /// Create a copy of DeployJob
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -28,16 +31,16 @@ $DeployJobCopyWith<DeployJob> get copyWith => _$DeployJobCopyWithImpl<DeployJob>
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is DeployJob&&(identical(other.plan, plan) || other.plan == plan)&&(identical(other.step, step) || other.step == step)&&const DeepCollectionEquality().equals(other.lines, lines)&&(identical(other.outcome, outcome) || other.outcome == outcome)&&(identical(other.message, message) || other.message == message)&&(identical(other.result, result) || other.result == result));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is DeployJob&&(identical(other.plan, plan) || other.plan == plan)&&(identical(other.step, step) || other.step == step)&&const DeepCollectionEquality().equals(other.commands, commands)&&const DeepCollectionEquality().equals(other.lines, lines)&&(identical(other.outcome, outcome) || other.outcome == outcome)&&(identical(other.message, message) || other.message == message)&&(identical(other.result, result) || other.result == result)&&(identical(other.loginRequest, loginRequest) || other.loginRequest == loginRequest)&&(identical(other.loginNote, loginNote) || other.loginNote == loginNote));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,plan,step,const DeepCollectionEquality().hash(lines),outcome,message,result);
+int get hashCode => Object.hash(runtimeType,plan,step,const DeepCollectionEquality().hash(commands),const DeepCollectionEquality().hash(lines),outcome,message,result,loginRequest,loginNote);
 
 @override
 String toString() {
-  return 'DeployJob(plan: $plan, step: $step, lines: $lines, outcome: $outcome, message: $message, result: $result)';
+  return 'DeployJob(plan: $plan, step: $step, commands: $commands, lines: $lines, outcome: $outcome, message: $message, result: $result, loginRequest: $loginRequest, loginNote: $loginNote)';
 }
 
 
@@ -48,7 +51,7 @@ abstract mixin class $DeployJobCopyWith<$Res>  {
   factory $DeployJobCopyWith(DeployJob value, $Res Function(DeployJob) _then) = _$DeployJobCopyWithImpl;
 @useResult
 $Res call({
- DeployPlan plan, int step, List<String> lines, JobOutcome outcome, String? message, ({String title, String text})? result
+ DeployPlan plan, int step, List<JobCommand> commands, List<String> lines, JobOutcome outcome, String? message, ({String title, String text})? result, LoginRequest? loginRequest, String? loginNote
 });
 
 
@@ -65,15 +68,18 @@ class _$DeployJobCopyWithImpl<$Res>
 
 /// Create a copy of DeployJob
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? plan = null,Object? step = null,Object? lines = null,Object? outcome = null,Object? message = freezed,Object? result = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? plan = null,Object? step = null,Object? commands = null,Object? lines = null,Object? outcome = null,Object? message = freezed,Object? result = freezed,Object? loginRequest = freezed,Object? loginNote = freezed,}) {
   return _then(_self.copyWith(
 plan: null == plan ? _self.plan : plan // ignore: cast_nullable_to_non_nullable
 as DeployPlan,step: null == step ? _self.step : step // ignore: cast_nullable_to_non_nullable
-as int,lines: null == lines ? _self.lines : lines // ignore: cast_nullable_to_non_nullable
+as int,commands: null == commands ? _self.commands : commands // ignore: cast_nullable_to_non_nullable
+as List<JobCommand>,lines: null == lines ? _self.lines : lines // ignore: cast_nullable_to_non_nullable
 as List<String>,outcome: null == outcome ? _self.outcome : outcome // ignore: cast_nullable_to_non_nullable
 as JobOutcome,message: freezed == message ? _self.message : message // ignore: cast_nullable_to_non_nullable
 as String?,result: freezed == result ? _self.result : result // ignore: cast_nullable_to_non_nullable
-as ({String title, String text})?,
+as ({String title, String text})?,loginRequest: freezed == loginRequest ? _self.loginRequest : loginRequest // ignore: cast_nullable_to_non_nullable
+as LoginRequest?,loginNote: freezed == loginNote ? _self.loginNote : loginNote // ignore: cast_nullable_to_non_nullable
+as String?,
   ));
 }
 
@@ -158,10 +164,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( DeployPlan plan,  int step,  List<String> lines,  JobOutcome outcome,  String? message,  ({String title, String text})? result)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( DeployPlan plan,  int step,  List<JobCommand> commands,  List<String> lines,  JobOutcome outcome,  String? message,  ({String title, String text})? result,  LoginRequest? loginRequest,  String? loginNote)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _DeployJob() when $default != null:
-return $default(_that.plan,_that.step,_that.lines,_that.outcome,_that.message,_that.result);case _:
+return $default(_that.plan,_that.step,_that.commands,_that.lines,_that.outcome,_that.message,_that.result,_that.loginRequest,_that.loginNote);case _:
   return orElse();
 
 }
@@ -179,10 +185,10 @@ return $default(_that.plan,_that.step,_that.lines,_that.outcome,_that.message,_t
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( DeployPlan plan,  int step,  List<String> lines,  JobOutcome outcome,  String? message,  ({String title, String text})? result)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( DeployPlan plan,  int step,  List<JobCommand> commands,  List<String> lines,  JobOutcome outcome,  String? message,  ({String title, String text})? result,  LoginRequest? loginRequest,  String? loginNote)  $default,) {final _that = this;
 switch (_that) {
 case _DeployJob():
-return $default(_that.plan,_that.step,_that.lines,_that.outcome,_that.message,_that.result);case _:
+return $default(_that.plan,_that.step,_that.commands,_that.lines,_that.outcome,_that.message,_that.result,_that.loginRequest,_that.loginNote);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -199,10 +205,10 @@ return $default(_that.plan,_that.step,_that.lines,_that.outcome,_that.message,_t
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( DeployPlan plan,  int step,  List<String> lines,  JobOutcome outcome,  String? message,  ({String title, String text})? result)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( DeployPlan plan,  int step,  List<JobCommand> commands,  List<String> lines,  JobOutcome outcome,  String? message,  ({String title, String text})? result,  LoginRequest? loginRequest,  String? loginNote)?  $default,) {final _that = this;
 switch (_that) {
 case _DeployJob() when $default != null:
-return $default(_that.plan,_that.step,_that.lines,_that.outcome,_that.message,_that.result);case _:
+return $default(_that.plan,_that.step,_that.commands,_that.lines,_that.outcome,_that.message,_that.result,_that.loginRequest,_that.loginNote);case _:
   return null;
 
 }
@@ -214,12 +220,21 @@ return $default(_that.plan,_that.step,_that.lines,_that.outcome,_that.message,_t
 
 
 class _DeployJob implements DeployJob {
-  const _DeployJob({required this.plan, this.step = -1, final  List<String> lines = const <String>[], this.outcome = JobOutcome.running, this.message, this.result}): _lines = lines;
+  const _DeployJob({required this.plan, this.step = -1, final  List<JobCommand> commands = const <JobCommand>[], final  List<String> lines = const <String>[], this.outcome = JobOutcome.running, this.message, this.result, this.loginRequest, this.loginNote}): _commands = commands,_lines = lines;
   
 
 @override final  DeployPlan plan;
 /// Index of the step that runs, or that failed.
 @override@JsonKey() final  int step;
+/// What does the steps, for the user to read.
+ final  List<JobCommand> _commands;
+/// What does the steps, for the user to read.
+@override@JsonKey() List<JobCommand> get commands {
+  if (_commands is EqualUnmodifiableListView) return _commands;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_commands);
+}
+
  final  List<String> _lines;
 @override@JsonKey() List<String> get lines {
   if (_lines is EqualUnmodifiableListView) return _lines;
@@ -232,6 +247,10 @@ class _DeployJob implements DeployJob {
 @override final  String? message;
 /// Where the container can be reached.
 @override final  ({String title, String text})? result;
+/// Set if it can go on with another login.
+@override final  LoginRequest? loginRequest;
+/// What became of a login that the user typed.
+@override final  String? loginNote;
 
 /// Create a copy of DeployJob
 /// with the given fields replaced by the non-null parameter values.
@@ -243,16 +262,16 @@ _$DeployJobCopyWith<_DeployJob> get copyWith => __$DeployJobCopyWithImpl<_Deploy
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _DeployJob&&(identical(other.plan, plan) || other.plan == plan)&&(identical(other.step, step) || other.step == step)&&const DeepCollectionEquality().equals(other._lines, _lines)&&(identical(other.outcome, outcome) || other.outcome == outcome)&&(identical(other.message, message) || other.message == message)&&(identical(other.result, result) || other.result == result));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _DeployJob&&(identical(other.plan, plan) || other.plan == plan)&&(identical(other.step, step) || other.step == step)&&const DeepCollectionEquality().equals(other._commands, _commands)&&const DeepCollectionEquality().equals(other._lines, _lines)&&(identical(other.outcome, outcome) || other.outcome == outcome)&&(identical(other.message, message) || other.message == message)&&(identical(other.result, result) || other.result == result)&&(identical(other.loginRequest, loginRequest) || other.loginRequest == loginRequest)&&(identical(other.loginNote, loginNote) || other.loginNote == loginNote));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,plan,step,const DeepCollectionEquality().hash(_lines),outcome,message,result);
+int get hashCode => Object.hash(runtimeType,plan,step,const DeepCollectionEquality().hash(_commands),const DeepCollectionEquality().hash(_lines),outcome,message,result,loginRequest,loginNote);
 
 @override
 String toString() {
-  return 'DeployJob(plan: $plan, step: $step, lines: $lines, outcome: $outcome, message: $message, result: $result)';
+  return 'DeployJob(plan: $plan, step: $step, commands: $commands, lines: $lines, outcome: $outcome, message: $message, result: $result, loginRequest: $loginRequest, loginNote: $loginNote)';
 }
 
 
@@ -263,7 +282,7 @@ abstract mixin class _$DeployJobCopyWith<$Res> implements $DeployJobCopyWith<$Re
   factory _$DeployJobCopyWith(_DeployJob value, $Res Function(_DeployJob) _then) = __$DeployJobCopyWithImpl;
 @override @useResult
 $Res call({
- DeployPlan plan, int step, List<String> lines, JobOutcome outcome, String? message, ({String title, String text})? result
+ DeployPlan plan, int step, List<JobCommand> commands, List<String> lines, JobOutcome outcome, String? message, ({String title, String text})? result, LoginRequest? loginRequest, String? loginNote
 });
 
 
@@ -280,15 +299,18 @@ class __$DeployJobCopyWithImpl<$Res>
 
 /// Create a copy of DeployJob
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? plan = null,Object? step = null,Object? lines = null,Object? outcome = null,Object? message = freezed,Object? result = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? plan = null,Object? step = null,Object? commands = null,Object? lines = null,Object? outcome = null,Object? message = freezed,Object? result = freezed,Object? loginRequest = freezed,Object? loginNote = freezed,}) {
   return _then(_DeployJob(
 plan: null == plan ? _self.plan : plan // ignore: cast_nullable_to_non_nullable
 as DeployPlan,step: null == step ? _self.step : step // ignore: cast_nullable_to_non_nullable
-as int,lines: null == lines ? _self._lines : lines // ignore: cast_nullable_to_non_nullable
+as int,commands: null == commands ? _self._commands : commands // ignore: cast_nullable_to_non_nullable
+as List<JobCommand>,lines: null == lines ? _self._lines : lines // ignore: cast_nullable_to_non_nullable
 as List<String>,outcome: null == outcome ? _self.outcome : outcome // ignore: cast_nullable_to_non_nullable
 as JobOutcome,message: freezed == message ? _self.message : message // ignore: cast_nullable_to_non_nullable
 as String?,result: freezed == result ? _self.result : result // ignore: cast_nullable_to_non_nullable
-as ({String title, String text})?,
+as ({String title, String text})?,loginRequest: freezed == loginRequest ? _self.loginRequest : loginRequest // ignore: cast_nullable_to_non_nullable
+as LoginRequest?,loginNote: freezed == loginNote ? _self.loginNote : loginNote // ignore: cast_nullable_to_non_nullable
+as String?,
   ));
 }
 

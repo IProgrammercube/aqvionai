@@ -207,8 +207,7 @@ class _DashboardMenuState extends ConsumerState<DashboardMenu> {
                         _SubItem(
                           icon: Icons.build_outlined,
                           title: "Build from Git",
-                          soon: true,
-                          onTap: () => _comingSoon("Build from Git"),
+                          onTap: () => _work(WorkKind.build),
                         ),
                         _SubItem(
                           icon: Icons.layers_outlined,
@@ -497,10 +496,29 @@ class _MenuItem extends StatelessWidget {
 }
 
 /// The items of an open menu item.
-class _SubItems extends StatelessWidget {
+class _SubItems extends StatefulWidget {
   const _SubItems({required this.children});
 
   final List<Widget> children;
+
+  @override
+  State<_SubItems> createState() => _SubItemsState();
+}
+
+class _SubItemsState extends State<_SubItems> {
+  @override
+  void initState() {
+    super.initState();
+    // In a short window they would open below the edge, unseen.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      Scrollable.ensureVisible(
+        context,
+        duration: const Duration(milliseconds: 200),
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      );
+    });
+  }
 
   @override
   Widget build(BuildContext context) => Container(
@@ -509,7 +527,7 @@ class _SubItems extends StatelessWidget {
         decoration: const BoxDecoration(
           border: Border(left: BorderSide(color: _line, width: 2)),
         ),
-        child: Column(children: children),
+        child: Column(children: widget.children),
       );
 }
 

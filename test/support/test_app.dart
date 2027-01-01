@@ -17,6 +17,7 @@ import 'package:aqvionai/core/storage/local_files.dart';
 import 'package:aqvionai/main.dart';
 
 import 'fake_activity.dart';
+import 'fake_build.dart';
 import 'fake_docker.dart';
 import 'fake_files.dart';
 import 'fake_installer.dart';
@@ -28,12 +29,16 @@ class FakeBackend implements HttpClientAdapter {
   Map<String, dynamic>? lastKey;
   final List<Map<String, dynamic>> servers = [];
 
-  /// Saved connections by kind, and the secrets sent with them.
+  /// Saved connections by kind, for a second one with any other key. The
+  /// secrets are those sent with them.
   final Map<String, Map<String, dynamic>> connections = {};
   final List<String?> connectionSecrets = [];
   final List<Map<String, dynamic>> testedConnections = [];
   Map<String, dynamic> connectionTest = {'ok': true, 'message': 'Connected.'};
   String? connectionProblem;
+
+  /// Whether the user may not see the saved connections.
+  bool connectionsHidden = false;
 
   /// Kinds whose secret was fetched for setting up Jenkins.
   final List<String> releasedSecrets = [];
@@ -116,17 +121,36 @@ class FakeBackend implements HttpClientAdapter {
     authorization.add(options.headers['Authorization'] as String?);
     if (sessionExpired) return ResponseBody.fromString('', 401);
     if (options.path.contains('/connections')) {
-      final kind = options.path.split('/').elementAtOrNull(4) ?? '';
+      // Like the backend, which gives each a number and a name.
+      for (final (i, saved) in connections.values.indexed) {
+        saved['id'] ??= i + 1;
+        saved['name'] ??= switch (saved['kind']) {
+          'GIT' => 'Git',
+          'QUAY' => 'Quay',
+          _ => 'Saved ${saved['kind']}',
+        };
+      }
+      final [kind, ...rest] = [...options.path.split('/').skip(4), ''];
+      final id = int.tryParse(rest.firstOrNull ?? '');
+      final key = connections.entries
+          .where((e) => e.value['id'] == id && e.value['kind'] == kind)
+          .firstOrNull
+          ?.key;
+      if (id != null && key == null) {
+        return _json({'detail': 'This login is no longer saved'}, 404);
+      }
       switch (options.method) {
         case 'GET' when kind.isNotEmpty:
-          releasedSecrets.add(kind);
-          return _json({'secret': 'secret of $kind'});
+          releasedSecrets.add(key!);
+          return _json({'secret': 'secret of $key'});
+        case 'GET' when connectionsHidden:
+          return _json({'detail': 'Not for you'}, 403);
         case 'GET':
           return _json(connections.values.toList());
         case 'DELETE':
-          connections.remove(kind);
+          connections.remove(key);
           return ResponseBody.fromString('', 204);
-        case 'POST':
+        case 'POST' when rest.firstOrNull == 'test':
           testedConnections.add(body as Map<String, dynamic>);
           return _json(connectionTest);
         default:
@@ -135,13 +159,19 @@ class FakeBackend implements HttpClientAdapter {
           }
           final sent = body as Map<String, dynamic>;
           connectionSecrets.add(sent['secret'] as String?);
-          connections[kind] = {
+          final newId = connections.values
+                  .fold(0, (max, c) => (c['id'] as int) > max ? c['id'] as int : max) +
+              1;
+          final place =
+              key ?? (connections.containsKey(kind) ? '$kind $newId' : kind);
+          return _json(connections[place] = {
+            'id': id ?? newId,
             'kind': kind,
+            'name': sent['name'],
             'details': sent['details'],
             'hasSecret': sent['secret'] != null ||
-                connections[kind]?['hasSecret'] == true,
-          };
-          return _json(connections[kind]!);
+                connections[key]?['hasSecret'] == true,
+          });
       }
     }
     if (options.path.contains('/access-requests')) {
@@ -271,6 +301,7 @@ class FakeSsh implements SshService {
   final services = FakeServices();
   final installer = FakeInstaller();
   final docker = FakeDocker();
+  final build = FakeBuild();
 
   /// How packing a folder ends. Null if the connection is lost.
   int? packExitCode = 0;
@@ -354,6 +385,7 @@ class FakeConnection implements SshConnection, SshShell {
   Future<SshResult> run(String command,
           {String input = '',
           Duration timeout = const Duration(minutes: 2)}) async =>
+      _ssh.build.run(command, input) ??
       _ssh.docker.run(command, input) ??
       _ssh.installer.run(command, input) ??
       _ssh.services.run(command) ??
@@ -362,7 +394,7 @@ class FakeConnection implements SshConnection, SshShell {
 
   @override
   Future<SshProcess> start(String command) async {
-    if (_ssh.docker.start(command) ??
+    if (_ssh.build.start(command) ?? _ssh.docker.start(command) ??
             _ssh.installer.start(command) ?? _ssh.services.start(command)
         case final log?) {
       return log;

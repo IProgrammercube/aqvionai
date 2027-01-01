@@ -11,7 +11,8 @@ class ContainerSection extends StatelessWidget {
       {super.key,
       required this.title,
       required this.empty,
-      required this.rows});
+      required this.rows,
+      this.action});
 
   final String title;
 
@@ -19,12 +20,21 @@ class ContainerSection extends StatelessWidget {
   final String empty;
   final List<ContainerRow> rows;
 
+  /// A button for all of them, next to the title.
+  final Widget? action;
+
   @override
   Widget build(BuildContext context) => InstallerCard(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(title, style: installerTitle),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 8,
+              children: [Text(title, style: installerTitle), ?action],
+            ),
             const SizedBox(height: 12),
             const Divider(height: 1, color: activityLine),
             if (rows.isEmpty)
@@ -50,6 +60,7 @@ class ContainerRow extends StatelessWidget {
     required this.isBusy,
     required this.isEnabled,
     required this.canUpdate,
+    required this.canDelete,
     required this.onLog,
     required this.onUpdate,
     required this.onControl,
@@ -59,6 +70,7 @@ class ContainerRow extends StatelessWidget {
   final bool isBusy;
   final bool isEnabled;
   final bool canUpdate;
+  final bool canDelete;
   final VoidCallback onLog;
   final VoidCallback onUpdate;
   final ValueChanged<ContainerAction> onControl;
@@ -152,8 +164,15 @@ class ContainerRow extends StatelessWidget {
         ] else
           _action(state == ContainerState.paused ? 'Continue' : 'Start',
               ContainerAction.start),
-        if (state == ContainerState.stopped || state == ContainerState.failed)
-          _action('Remove', ContainerAction.remove),
+        if (state.canBeDeleted && canDelete)
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(foregroundColor: filesRed),
+            onPressed: isEnabled && !isBusy
+                ? () => onControl(ContainerAction.remove)
+                : null,
+            icon: const Icon(Icons.delete_outline_rounded, size: 18),
+            label: const Text('Delete'),
+          ),
       ],
     );
   }

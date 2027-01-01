@@ -15,19 +15,28 @@ abstract class ConnectionsApi {
   @GET('/api/v1/connections')
   Future<List<SavedConnection>> list();
 
-  @PUT('/api/v1/connections/{kind}')
-  Future<SavedConnection> save(@Path('kind') String kind,
+  @POST('/api/v1/connections/{kind}')
+  Future<SavedConnection> add(@Path('kind') String kind, @Field() String name,
       @Field() Map<String, String> details, @Field() String? secret);
 
-  /// Answers with `secret`. For setting up Jenkins only.
-  @GET('/api/v1/connections/{kind}/secret')
-  Future<Map<String, String>> secret(@Path('kind') String kind);
+  @PUT('/api/v1/connections/{kind}/{id}')
+  Future<SavedConnection> change(
+      @Path('kind') String kind,
+      @Path('id') int id,
+      @Field() String name,
+      @Field() Map<String, String> details,
+      @Field() String? secret);
 
-  @DELETE('/api/v1/connections/{kind}')
-  Future<void> delete(@Path('kind') String kind);
+  /// Answers with `secret`. For use on a server only.
+  @GET('/api/v1/connections/{kind}/{id}/secret')
+  Future<Map<String, String>> secret(
+      @Path('kind') String kind, @Path('id') int id);
+
+  @DELETE('/api/v1/connections/{kind}/{id}')
+  Future<void> delete(@Path('kind') String kind, @Path('id') int id);
 
   @POST('/api/v1/connections/{kind}/test')
-  Future<ConnectionTest> test(@Path('kind') String kind,
+  Future<ConnectionTest> test(@Path('kind') String kind, @Field() int? id,
       @Field() Map<String, String> details, @Field() String? secret);
 }
 
